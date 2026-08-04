@@ -30,7 +30,11 @@ A bilingual (Gujarati/English) inventory, billing, and purchasing web applicatio
 - PDF bills: ReportLab + embedded Noto Sans Gujarati (Regular + Bold TTFs in /app/backend/fonts).
 - PWA manifest at /public/manifest.json.
 
-## Enhancement round 1 (Feb 4, 2026)
+## Enhancement round 2 (Feb 4, 2026)
+- **OTP Login (Demo mode)**: New tabs on Login page — Password / OTP. POST /api/auth/otp/send generates a 6-digit code (5-min expiry), returns it in the response as `otp` and logs it server-side. Green "Demo mode" notice displays the code on-screen so shopkeepers can log in instantly. Real SMS provider can be dropped in later by replacing the `send` endpoint.
+- **Multi-Shop**: New `shops` collection, User.active_shop_id, and `shop_id` on every Item/Bill/Customer/Supplier/Purchase/Template document. Startup migration auto-creates "Main Shop" and backfills all existing data + users. Header shop-switcher pill + Settings page section for owners to add/switch/delete shops. Every list/CRUD endpoint filters by `Depends(get_shop)`. Bill numbering is per-shop.
+- **Voice Add**: New MediaRecorder → `/api/voice/parse` endpoint that transcribes with OpenAI Whisper and parses the transcript with Gemini 3.1 Pro into structured `{name_en, name_gu, quantity, unit, matched_item_id}` lines. On New Bill, tapping the mic and saying "two kg rice, half kg sugar" appends the lines to the current bill.
+- Testing: iteration 3 → 18/18 backend + 100% frontend.
 - **Barcode scan**: Item.barcode field + GET /api/items/by-barcode/{code}. BarcodeScanner component uses native `BarcodeDetector` API with camera; falls back to manual entry. Wired into Items dialog + NewBill (scan adds to line / increments if already present).
 - **Bulk Order Templates**: New `BillTemplate` collection with CRUD (/api/templates). New /templates page. NewBill has "Use template" picker + "Save as template" dialog. NewBill supports `?template={id}` URL param. PhotoToBill also has "Save as template" so a photo-read order can become a reusable template.
 - **WhatsApp Share**: On Bill view, "Share on WhatsApp" button. Uses `navigator.canShare({files:[pdf]})` for native share of the PDF where supported, falls back to `wa.me/{phone}?text=…` deep link with a summary message.
