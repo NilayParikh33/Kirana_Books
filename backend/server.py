@@ -31,15 +31,71 @@ from models import (
     Item, ItemInput, Customer, CustomerInput, Supplier, SupplierInput,
     Bill, BillInput, BillLine, Purchase, PurchaseInput, PurchaseLine,
     BillTemplate, TemplateInput,
-    PhotoReadResult, now_iso,
+    Shop, ShopInput, OtpRequest, OtpVerify,
+    PhotoReadResult, VoiceParseResult, now_iso,
 )
 from auth import hash_password, verify_password, make_token, get_current_user, require_owner
 from photo_reader import read_image_or_pdf, parse_csv_bytes, parse_excel_bytes, parse_docx_bytes
 from pdf_gen import generate_bill_pdf
 from seed import seed_if_empty
+import voice_parser
+import random
 
 logger = logging.getLogger("kirana")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+
+
+async def get_shop(user=Depends(get_current_user)) -> str:
+    """Returns the user's active shop_id. Raises 400 if none set."""
+    sid = user.get("active_shop_id")
+    if not sid:
+        raise HTTPException(400, "No active shop selected")
+    return sid
+
+
+# ---------------- SHOPS ---------------- #
+
+@api.get("/shops")
+async def list_shops(user=Depends(get_current_user)):
+    """List all shops. Owners see all; staff see only their active shop."""
+    if user.get("role") == "owner":
+        return await db.shops.find({}, {"_id": 0}).sort("created_at", 1).to_list(100)
+    sid = user.get("active_shop_id")
+    if not sid:
+        return []
+    s = await db.shops.find_one({"id": sid}, {"_id": 0})
+    return [s] if s else []
+
+
+@api.post("/shops", response_model=Shop)
+async def create_shop(body: ShopInput, user=Depends(require_owner)):
+    if not body.name.strip():
+        raise HTTPException(400, "Shop name required")
+    shop = Shop(name=body.name.strip(), created_by=user["id"])
+    await db.shops.insert_one(shop.model_dump())
+    return shop
+
+
+@api.post("/shops/{sid}/switch")
+async def switch_shop(sid: str, user=Depends(get_current_user)):
+    shop = await db.shops.find_one({"id": sid}, {"_id": 0})
+    if not shop:
+        raise HTTPException(404, "Shop not found")
+    await db.users.update_one({"id": user["id"]}, {"$set": {"active_shop_id": sid}})
+    return {"ok": True, "active_shop_id": sid, "shop": shop}
+
+
+@api.delete("/shops/{sid}")
+async def delete_shop(sid: str, user=Depends(require_owner)):
+    total = await db.shops.count_documents({})
+    if total <= 1:
+        raise HTTPException(400, "Cannot delete the last shop")
+    await db.shops.delete_one({"id": sid})
+    # Any user who was on this shop is moved to another
+    other = await db.shops.find_one({}, {"_id": 0})
+    if other:
+        await db.users.update_many({"active_shop_id": sid}, {"$set": {"active_shop_id": other["id"]}})
+    return {"ok": True}
 
 
 # ---------------- AUTH ---------------- #
@@ -90,6 +146,45 @@ async def set_language(body: dict, user=Depends(get_current_user)):
     return {"ok": True, "language": lang}
 
 
+# ---------------- OTP (Demo mode) ---------------- #
+
+@api.post("/auth/otp/send")
+async def otp_send(body: OtpRequest):
+    ident = body.identifier.strip()
+    user = await db.users.find_one({"$or": [{"phone": ident}, {"email": ident}]}, {"_id": 0})
+    if not user:
+        raise HTTPException(404, "No account with this phone/email")
+    code = f"{random.randint(0, 999999):06d}"
+    from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+    expires = (_dt.now(_tz.utc) + _td(minutes=5)).isoformat()
+    await db.otps.update_one(
+        {"identifier": ident},
+        {"$set": {"identifier": ident, "code": code, "expires_at": expires, "user_id": user["id"]}},
+        upsert=True,
+    )
+    logger.info(f"[DEMO OTP] {ident} -> {code}")
+    # Demo mode: return the code so the UI can display it. Swap to SMS provider later.
+    return {"ok": True, "demo_mode": True, "otp": code, "expires_in": 300}
+
+
+@api.post("/auth/otp/verify", response_model=AuthResponse)
+async def otp_verify(body: OtpVerify):
+    ident = body.identifier.strip()
+    rec = await db.otps.find_one({"identifier": ident}, {"_id": 0})
+    if not rec:
+        raise HTTPException(400, "No OTP requested for this identifier")
+    from datetime import datetime as _dt, timezone as _tz
+    if _dt.fromisoformat(rec["expires_at"]) < _dt.now(_tz.utc):
+        raise HTTPException(400, "OTP expired")
+    if rec["code"] != body.code.strip():
+        raise HTTPException(401, "Invalid OTP")
+    await db.otps.delete_one({"identifier": ident})
+    user = await db.users.find_one({"id": rec["user_id"]}, {"_id": 0})
+    if not user:
+        raise HTTPException(404, "User not found")
+    return {"token": make_token(user["id"]), "user": UserPublic(**user).model_dump()}
+
+
 # ---------------- ITEMS ---------------- #
 
 def _strip_cost(item: dict, user: dict) -> dict:
@@ -100,46 +195,46 @@ def _strip_cost(item: dict, user: dict) -> dict:
 
 
 @api.get("/items")
-async def list_items(user=Depends(get_current_user), q: Optional[str] = None):
-    query = {}
+async def list_items(user=Depends(get_current_user), shop_id: str = Depends(get_shop), q: Optional[str] = None):
+    query = {"shop_id": shop_id}
     if q:
-        query = {"$or": [{"name_en": {"$regex": q, "$options": "i"}},
-                         {"name_gu": {"$regex": q, "$options": "i"}}]}
+        query = {"$and": [{"shop_id": shop_id}, {"$or": [{"name_en": {"$regex": q, "$options": "i"}},
+                         {"name_gu": {"$regex": q, "$options": "i"}}]}]}
     items = await db.items.find(query, {"_id": 0}).sort("name_en", 1).to_list(1000)
     return [_strip_cost(i, user) for i in items]
 
 
 @api.post("/items", response_model=Item)
-async def create_item(body: ItemInput, user=Depends(get_current_user)):
+async def create_item(body: ItemInput, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
     if user.get("role") != "owner" and (body.cost_price or 0) > 0:
-        # staff cannot set cost_price
         body.cost_price = 0
-    item = Item(**body.model_dump())
+    item = Item(**body.model_dump(), shop_id=shop_id)
     await db.items.insert_one(item.model_dump())
     return item
 
 
 @api.put("/items/{item_id}", response_model=Item)
-async def update_item(item_id: str, body: ItemInput, user=Depends(get_current_user)):
-    existing = await db.items.find_one({"id": item_id}, {"_id": 0})
+async def update_item(item_id: str, body: ItemInput, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    existing = await db.items.find_one({"id": item_id, "shop_id": shop_id}, {"_id": 0})
     if not existing:
         raise HTTPException(404, "Item not found")
     updated = {**existing, **body.model_dump()}
     if user.get("role") != "owner":
         updated["cost_price"] = existing.get("cost_price", 0)
+    updated["shop_id"] = shop_id
     await db.items.update_one({"id": item_id}, {"$set": updated})
     return Item(**updated)
 
 
 @api.delete("/items/{item_id}")
-async def delete_item(item_id: str, user=Depends(require_owner)):
-    await db.items.delete_one({"id": item_id})
+async def delete_item(item_id: str, user=Depends(require_owner), shop_id: str = Depends(get_shop)):
+    await db.items.delete_one({"id": item_id, "shop_id": shop_id})
     return {"ok": True}
 
 
 @api.get("/items/by-barcode/{code}")
-async def item_by_barcode(code: str, user=Depends(get_current_user)):
-    it = await db.items.find_one({"barcode": code}, {"_id": 0})
+async def item_by_barcode(code: str, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    it = await db.items.find_one({"barcode": code, "shop_id": shop_id}, {"_id": 0})
     if not it:
         raise HTTPException(404, "No item with this barcode")
     return _strip_cost(it, user)
@@ -148,109 +243,108 @@ async def item_by_barcode(code: str, user=Depends(get_current_user)):
 # ---------------- TEMPLATES ---------------- #
 
 @api.get("/templates")
-async def list_templates(user=Depends(get_current_user)):
-    return await db.templates.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
+async def list_templates(user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    return await db.templates.find({"shop_id": shop_id}, {"_id": 0}).sort("created_at", -1).to_list(500)
 
 
 @api.get("/templates/{tid}")
-async def get_template(tid: str, user=Depends(get_current_user)):
-    tmpl = await db.templates.find_one({"id": tid}, {"_id": 0})
+async def get_template(tid: str, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    tmpl = await db.templates.find_one({"id": tid, "shop_id": shop_id}, {"_id": 0})
     if not tmpl:
         raise HTTPException(404, "Template not found")
     return tmpl
 
 
 @api.post("/templates", response_model=BillTemplate)
-async def create_template(body: TemplateInput, user=Depends(get_current_user)):
+async def create_template(body: TemplateInput, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
     if not body.name.strip():
         raise HTTPException(400, "Template name required")
     if not body.lines:
         raise HTTPException(400, "Template has no lines")
-    tmpl = BillTemplate(**body.model_dump(), created_by=user["id"])
+    tmpl = BillTemplate(**body.model_dump(), created_by=user["id"], shop_id=shop_id)
     await db.templates.insert_one(tmpl.model_dump())
     return tmpl
 
 
 @api.delete("/templates/{tid}")
-async def delete_template(tid: str, user=Depends(get_current_user)):
-    await db.templates.delete_one({"id": tid})
+async def delete_template(tid: str, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    await db.templates.delete_one({"id": tid, "shop_id": shop_id})
     return {"ok": True}
 
 
 # ---------------- CUSTOMERS ---------------- #
 
 @api.get("/customers")
-async def list_customers(user=Depends(get_current_user)):
-    return await db.customers.find({}, {"_id": 0}).sort("name", 1).to_list(1000)
+async def list_customers(user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    return await db.customers.find({"shop_id": shop_id}, {"_id": 0}).sort("name", 1).to_list(1000)
 
 
 @api.post("/customers", response_model=Customer)
-async def create_customer(body: CustomerInput, user=Depends(get_current_user)):
-    c = Customer(**body.model_dump())
+async def create_customer(body: CustomerInput, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    c = Customer(**body.model_dump(), shop_id=shop_id)
     await db.customers.insert_one(c.model_dump())
     return c
 
 
 @api.put("/customers/{cid}", response_model=Customer)
-async def update_customer(cid: str, body: CustomerInput, user=Depends(get_current_user)):
-    existing = await db.customers.find_one({"id": cid}, {"_id": 0})
+async def update_customer(cid: str, body: CustomerInput, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    existing = await db.customers.find_one({"id": cid, "shop_id": shop_id}, {"_id": 0})
     if not existing:
         raise HTTPException(404, "Customer not found")
-    updated = {**existing, **body.model_dump()}
+    updated = {**existing, **body.model_dump(), "shop_id": shop_id}
     await db.customers.update_one({"id": cid}, {"$set": updated})
     return Customer(**updated)
 
 
 @api.delete("/customers/{cid}")
-async def delete_customer(cid: str, user=Depends(require_owner)):
-    await db.customers.delete_one({"id": cid})
+async def delete_customer(cid: str, user=Depends(require_owner), shop_id: str = Depends(get_shop)):
+    await db.customers.delete_one({"id": cid, "shop_id": shop_id})
     return {"ok": True}
 
 
 # ---------------- SUPPLIERS ---------------- #
 
 @api.get("/suppliers")
-async def list_suppliers(user=Depends(get_current_user)):
-    return await db.suppliers.find({}, {"_id": 0}).sort("name", 1).to_list(1000)
+async def list_suppliers(user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    return await db.suppliers.find({"shop_id": shop_id}, {"_id": 0}).sort("name", 1).to_list(1000)
 
 
 @api.post("/suppliers", response_model=Supplier)
-async def create_supplier(body: SupplierInput, user=Depends(get_current_user)):
-    s = Supplier(**body.model_dump())
+async def create_supplier(body: SupplierInput, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    s = Supplier(**body.model_dump(), shop_id=shop_id)
     await db.suppliers.insert_one(s.model_dump())
     return s
 
 
 @api.delete("/suppliers/{sid}")
-async def delete_supplier(sid: str, user=Depends(require_owner)):
-    await db.suppliers.delete_one({"id": sid})
+async def delete_supplier(sid: str, user=Depends(require_owner), shop_id: str = Depends(get_shop)):
+    await db.suppliers.delete_one({"id": sid, "shop_id": shop_id})
     return {"ok": True}
 
 
 # ---------------- BILLS ---------------- #
 
-async def _next_bill_no():
-    c = await db.bills.count_documents({}) + 1
+async def _next_bill_no(shop_id: str):
+    c = await db.bills.count_documents({"shop_id": shop_id}) + 1
     yr = datetime.now(timezone.utc).year
     return f"B-{yr}-{c:05d}"
 
 
 @api.get("/bills")
-async def list_bills(user=Depends(get_current_user), limit: int = 200):
-    bills = await db.bills.find({}, {"_id": 0}).sort("created_at", -1).to_list(limit)
-    return bills
+async def list_bills(user=Depends(get_current_user), shop_id: str = Depends(get_shop), limit: int = 200):
+    return await db.bills.find({"shop_id": shop_id}, {"_id": 0}).sort("created_at", -1).to_list(limit)
 
 
 @api.get("/bills/{bid}")
-async def get_bill(bid: str, user=Depends(get_current_user)):
-    b = await db.bills.find_one({"id": bid}, {"_id": 0})
+async def get_bill(bid: str, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    b = await db.bills.find_one({"id": bid, "shop_id": shop_id}, {"_id": 0})
     if not b:
         raise HTTPException(404, "Bill not found")
     return b
 
 
 @api.post("/bills", response_model=Bill)
-async def create_bill(body: BillInput, user=Depends(get_current_user)):
+async def create_bill(body: BillInput, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
     if not body.lines:
         raise HTTPException(400, "Bill has no lines")
     for line in body.lines:
@@ -258,7 +352,6 @@ async def create_bill(body: BillInput, user=Depends(get_current_user)):
             raise HTTPException(400, "Every line must have name and quantity > 0")
     subtotal = sum(l.total for l in body.lines)
     total = max(0.0, subtotal - body.discount)
-    status = body.status
     if body.amount_paid >= total:
         status = "paid"
     elif body.amount_paid <= 0:
@@ -266,101 +359,99 @@ async def create_bill(body: BillInput, user=Depends(get_current_user)):
     else:
         status = "partial"
     bill = Bill(
-        bill_no=await _next_bill_no(),
+        bill_no=await _next_bill_no(shop_id),
+        shop_id=shop_id,
         customer_id=body.customer_id, customer_name=body.customer_name,
         lines=body.lines, subtotal=subtotal, discount=body.discount, total=total,
         amount_paid=body.amount_paid, status=status, notes=body.notes,
         language=body.language, created_by=user["id"],
     )
     await db.bills.insert_one(bill.model_dump())
-    # Decrement stock
     for line in body.lines:
         if line.item_id:
-            await db.items.update_one({"id": line.item_id}, {"$inc": {"stock": -float(line.quantity)}})
-    # Update customer balance (if credit/partial)
+            await db.items.update_one({"id": line.item_id, "shop_id": shop_id}, {"$inc": {"stock": -float(line.quantity)}})
     if body.customer_id and (total - body.amount_paid) > 0:
-        await db.customers.update_one({"id": body.customer_id}, {"$inc": {"balance": total - body.amount_paid}})
+        await db.customers.update_one({"id": body.customer_id, "shop_id": shop_id}, {"$inc": {"balance": total - body.amount_paid}})
     return bill
 
 
 @api.delete("/bills/{bid}")
-async def delete_bill(bid: str, user=Depends(require_owner)):
-    b = await db.bills.find_one({"id": bid}, {"_id": 0})
+async def delete_bill(bid: str, user=Depends(require_owner), shop_id: str = Depends(get_shop)):
+    b = await db.bills.find_one({"id": bid, "shop_id": shop_id}, {"_id": 0})
     if not b:
         raise HTTPException(404, "Bill not found")
-    # restore stock
     for line in b.get("lines", []):
         if line.get("item_id"):
-            await db.items.update_one({"id": line["item_id"]}, {"$inc": {"stock": float(line.get("quantity", 0))}})
-    # revert customer balance
+            await db.items.update_one({"id": line["item_id"], "shop_id": shop_id}, {"$inc": {"stock": float(line.get("quantity", 0))}})
     if b.get("customer_id"):
         outstanding = b.get("total", 0) - b.get("amount_paid", 0)
         if outstanding > 0:
-            await db.customers.update_one({"id": b["customer_id"]}, {"$inc": {"balance": -outstanding}})
-    await db.bills.delete_one({"id": bid})
+            await db.customers.update_one({"id": b["customer_id"], "shop_id": shop_id}, {"$inc": {"balance": -outstanding}})
+    await db.bills.delete_one({"id": bid, "shop_id": shop_id})
     return {"ok": True}
 
 
 @api.get("/bills/{bid}/pdf")
-async def bill_pdf(bid: str, user=Depends(get_current_user)):
-    b = await db.bills.find_one({"id": bid}, {"_id": 0})
+async def bill_pdf(bid: str, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    b = await db.bills.find_one({"id": bid, "shop_id": shop_id}, {"_id": 0})
     if not b:
         raise HTTPException(404, "Bill not found")
-    pdf_bytes = generate_bill_pdf(b, shop_name="Kirana Store")
+    shop = await db.shops.find_one({"id": shop_id}, {"_id": 0})
+    pdf_bytes = generate_bill_pdf(b, shop_name=(shop or {}).get("name", "Kirana Store"))
     return Response(content=pdf_bytes, media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="bill-{b["bill_no"]}.pdf"'})
 
 
 # ---------------- PURCHASES ---------------- #
 
-async def _next_purchase_no():
-    c = await db.purchases.count_documents({}) + 1
+async def _next_purchase_no(shop_id: str):
+    c = await db.purchases.count_documents({"shop_id": shop_id}) + 1
     yr = datetime.now(timezone.utc).year
     return f"P-{yr}-{c:05d}"
 
 
 @api.get("/purchases")
-async def list_purchases(user=Depends(get_current_user)):
-    return await db.purchases.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)
+async def list_purchases(user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    return await db.purchases.find({"shop_id": shop_id}, {"_id": 0}).sort("created_at", -1).to_list(200)
 
 
 @api.post("/purchases", response_model=Purchase)
-async def create_purchase(body: PurchaseInput, user=Depends(require_owner)):
+async def create_purchase(body: PurchaseInput, user=Depends(require_owner), shop_id: str = Depends(get_shop)):
     if not body.lines:
         raise HTTPException(400, "Purchase has no lines")
     total = sum(l.total for l in body.lines)
     status = "paid" if body.amount_paid >= total else ("partial" if body.amount_paid > 0 else "credit")
     p = Purchase(
-        purchase_no=await _next_purchase_no(),
+        purchase_no=await _next_purchase_no(shop_id),
+        shop_id=shop_id,
         supplier_id=body.supplier_id, supplier_name=body.supplier_name,
         lines=body.lines, total=total, amount_paid=body.amount_paid, status=status,
         notes=body.notes, created_by=user["id"],
     )
     await db.purchases.insert_one(p.model_dump())
-    # Update stock & latest cost price
     for line in body.lines:
         if line.item_id:
-            await db.items.update_one({"id": line.item_id}, {
+            await db.items.update_one({"id": line.item_id, "shop_id": shop_id}, {
                 "$inc": {"stock": float(line.quantity)},
                 "$set": {"cost_price": float(line.cost)},
             })
     if body.supplier_id and (total - body.amount_paid) > 0:
-        await db.suppliers.update_one({"id": body.supplier_id}, {"$inc": {"balance": total - body.amount_paid}})
+        await db.suppliers.update_one({"id": body.supplier_id, "shop_id": shop_id}, {"$inc": {"balance": total - body.amount_paid}})
     return p
 
 
 # ---------------- REPORTS ---------------- #
 
 @api.get("/reports/summary")
-async def report_summary(user=Depends(get_current_user)):
+async def report_summary(user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
     from datetime import date
     today = date.today().isoformat()
     month = today[:7]
-    all_bills = await db.bills.find({}, {"_id": 0}).to_list(5000)
+    all_bills = await db.bills.find({"shop_id": shop_id}, {"_id": 0}).to_list(5000)
     today_sales = sum(b["total"] for b in all_bills if b["created_at"][:10] == today)
     month_sales = sum(b["total"] for b in all_bills if b["created_at"][:7] == month)
     pending_credit = sum(max(0, b["total"] - b["amount_paid"]) for b in all_bills)
-    items = await db.items.find({}, {"_id": 0}).to_list(2000)
+    items = await db.items.find({"shop_id": shop_id}, {"_id": 0}).to_list(2000)
     stock_valuation = sum((it.get("cost_price") or 0) * it.get("stock", 0) for it in items) if user["role"] == "owner" else None
     low_stock = [i for i in items if i.get("stock", 0) < 5]
     return {
@@ -375,10 +466,10 @@ async def report_summary(user=Depends(get_current_user)):
 
 
 @api.get("/reports/sales")
-async def report_sales(user=Depends(get_current_user), days: int = 30):
+async def report_sales(user=Depends(get_current_user), shop_id: str = Depends(get_shop), days: int = 30):
     from datetime import date, timedelta
     since = (date.today() - timedelta(days=days)).isoformat()
-    bills = await db.bills.find({"created_at": {"$gte": since}}, {"_id": 0}).to_list(5000)
+    bills = await db.bills.find({"shop_id": shop_id, "created_at": {"$gte": since}}, {"_id": 0}).to_list(5000)
     by_day = {}
     for b in bills:
         d = b["created_at"][:10]
@@ -390,7 +481,7 @@ async def report_sales(user=Depends(get_current_user), days: int = 30):
 # ---------------- PHOTO / DOC READER ---------------- #
 
 @api.post("/photo-to-bill/read", response_model=PhotoReadResult)
-async def photo_to_bill_read(file: UploadFile = File(...), user=Depends(get_current_user)):
+async def photo_to_bill_read(file: UploadFile = File(...), user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
     content = await file.read()
     filename = (file.filename or "").lower()
     mime = file.content_type or ""
@@ -438,7 +529,7 @@ async def photo_to_bill_read(file: UploadFile = File(...), user=Depends(get_curr
         raise HTTPException(500, f"Failed to read file: {e}")
 
     # Match rows to catalog items (best-effort)
-    catalog = await db.items.find({}, {"_id": 0}).to_list(2000)
+    catalog = await db.items.find({"shop_id": shop_id}, {"_id": 0}).to_list(2000)
 
     def match(row):
         name = (row.get("name_en") or "").strip().lower()
@@ -474,6 +565,39 @@ async def photo_to_bill_read(file: UploadFile = File(...), user=Depends(get_curr
         engine=engine, expected_lines=expected, returned_lines=returned,
         rows=result.get("rows", []), warnings=warnings,
     )
+
+
+# ---------------- VOICE → LINES ---------------- #
+
+@api.post("/voice/parse", response_model=VoiceParseResult)
+async def voice_parse(file: UploadFile = File(...), user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    content = await file.read()
+    if not content:
+        raise HTTPException(400, "Empty audio")
+    suffix = Path(file.filename or "").suffix or ".webm"
+    if suffix not in (".webm", ".mp3", ".wav", ".m4a", ".mp4", ".mpeg", ".mpga"):
+        suffix = ".webm"
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+        tmp.write(content)
+        tmp_path = tmp.name
+    try:
+        transcript = await voice_parser.transcribe(tmp_path)
+        parsed = await voice_parser.parse_transcript(
+            transcript, session_id=f"voice-{user['id']}-{datetime.now(timezone.utc).timestamp()}"
+        )
+        catalog = await db.items.find({"shop_id": shop_id}, {"_id": 0}).to_list(2000)
+        lines = await voice_parser.match_to_catalog(parsed.get("lines", []), catalog)
+        return VoiceParseResult(
+            transcript=transcript,
+            language_detected=parsed.get("language_detected"),
+            lines=lines,
+        )
+    except Exception as e:
+        logger.exception("voice parse failed")
+        raise HTTPException(500, f"Voice parse failed: {e}")
+    finally:
+        try: os.unlink(tmp_path)
+        except Exception: pass
 
 
 # ---------------- MISC ---------------- #

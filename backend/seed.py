@@ -1,6 +1,7 @@
-"""Seed common kirana items and a demo owner account."""
+"""Seed common kirana items, demo owner account, and Main Shop."""
 from auth import hash_password
-from models import Item, User
+from models import Item, User, Shop
+
 
 SEED_ITEMS = [
     ("Rice (Basmati)", "ચોખા (બાસમતી)", "kg", 55, 75, 100, "8901234500011"),
@@ -27,22 +28,26 @@ SEED_ITEMS = [
 
 
 async def seed_if_empty(db):
+    # 1. Ensure a Main Shop exists
+    shop = await db.shops.find_one({}, {"_id": 0})
+    if not shop:
+        shop = Shop(name="Main Shop").model_dump()
+        await db.shops.insert_one(shop)
+    main_shop_id = shop["id"]
+
+    # 2. Seed items if empty
     items_count = await db.items.count_documents({})
     if items_count == 0:
         docs = []
         for name_en, name_gu, unit, cp, sp, stock, barcode in SEED_ITEMS:
             it = Item(name_en=name_en, name_gu=name_gu, unit=unit,
                       cost_price=float(cp), selling_price=float(sp), stock=float(stock),
-                      barcode=barcode)
+                      barcode=barcode, shop_id=main_shop_id)
             docs.append(it.model_dump())
         await db.items.insert_many(docs)
     else:
-        # Ensure barcode field exists on all items (even as empty string) for legacy docs
-        await db.items.update_many(
-            {"barcode": {"$exists": False}},
-            {"$set": {"barcode": ""}},
-        )
-        # Backfill known barcodes for existing seeded items (idempotent migration)
+        # Ensure barcode key on legacy items
+        await db.items.update_many({"barcode": {"$exists": False}}, {"$set": {"barcode": ""}})
         for name_en, _, _, _, _, _, barcode in SEED_ITEMS:
             if barcode:
                 await db.items.update_one(
@@ -50,11 +55,26 @@ async def seed_if_empty(db):
                     {"$set": {"barcode": barcode}},
                 )
 
-    # Seed demo owner + staff if no users
+    # 3. Backfill shop_id on every collection (idempotent)
+    for coll in ("items", "bills", "customers", "suppliers", "purchases", "templates"):
+        await db[coll].update_many(
+            {"$or": [{"shop_id": {"$exists": False}}, {"shop_id": ""}, {"shop_id": None}]},
+            {"$set": {"shop_id": main_shop_id}},
+        )
+
+    # 4. Seed demo owner + staff (both attached to Main Shop) if no users
     users_count = await db.users.count_documents({})
     if users_count == 0:
         owner = User(name="Shop Owner", phone="9999999999", email="owner@kirana.local",
-                     password_hash=hash_password("owner123"), role="owner", language="en")
+                     password_hash=hash_password("owner123"), role="owner", language="en",
+                     active_shop_id=main_shop_id)
         staff = User(name="Shop Staff", phone="8888888888", email="staff@kirana.local",
-                     password_hash=hash_password("staff123"), role="staff", language="en")
+                     password_hash=hash_password("staff123"), role="staff", language="en",
+                     active_shop_id=main_shop_id)
         await db.users.insert_many([owner.model_dump(), staff.model_dump()])
+    else:
+        # Backfill active_shop_id on existing users
+        await db.users.update_many(
+            {"$or": [{"active_shop_id": {"$exists": False}}, {"active_shop_id": None}, {"active_shop_id": ""}]},
+            {"$set": {"active_shop_id": main_shop_id}},
+        )

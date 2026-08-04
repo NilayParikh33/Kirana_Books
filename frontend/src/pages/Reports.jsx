@@ -41,7 +41,22 @@ export function Reports() {
 }
 
 export function Settings() {
-  const { t, lang, setLang, user } = useApp();
+  const { t, lang, setLang, user, shops, activeShop, addShop, switchShop, deleteShop } = useApp();
+  const [shopName, setShopName] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const isOwner = user?.role === "owner";
+
+  const doAdd = async () => {
+    if (!shopName.trim()) return;
+    setBusy(true);
+    try { await addShop(shopName.trim()); setShopName(""); } catch (e) {} finally { setBusy(false); }
+  };
+  const doSwitch = async (sid) => { try { await switchShop(sid); } catch (e) {} };
+  const doDelete = async (sid) => {
+    if (!window.confirm(t("confirm_delete"))) return;
+    try { await deleteShop(sid); } catch (e) {}
+  };
+
   return (
     <div className="space-y-6 max-w-2xl">
       <h1 className="font-heading text-3xl font-bold">{t("settings")}</h1>
@@ -52,6 +67,39 @@ export function Settings() {
           <button onClick={() => setLang("gu")} data-testid="settings-lang-gu" className={`flex-1 h-14 rounded-xl font-semibold font-gujarati text-lg ${lang === "gu" ? "bg-[#B45309] text-white" : "bg-stone-100 text-stone-700"}`}>{t("gujarati")}</button>
         </div>
       </Card>
+
+      <Card className="p-5 rounded-2xl">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <div className="text-xs font-bold uppercase tracking-widest text-stone-500">{t("shops")}</div>
+            <div className="text-sm text-stone-500 mt-0.5">{t("current_shop")}: <span className="font-semibold text-stone-800">{activeShop?.name}</span></div>
+          </div>
+        </div>
+        <div className="space-y-2" data-testid="shops-list">
+          {shops.map((s) => (
+            <div key={s.id} data-testid={`shop-row-${s.id}`} className={`flex items-center justify-between p-3 rounded-xl border ${s.id === user?.active_shop_id ? "bg-[#FFF7ED] border-amber-200" : "border-stone-200"}`}>
+              <div className="font-medium">{s.name}</div>
+              <div className="flex gap-2">
+                {s.id !== user?.active_shop_id && (
+                  <button onClick={() => doSwitch(s.id)} data-testid={`shop-switch-${s.id}`} className="h-9 px-3 rounded-lg bg-[#166534] text-white text-xs font-medium">{t("switch_shop")}</button>
+                )}
+                {isOwner && shops.length > 1 && (
+                  <button onClick={() => doDelete(s.id)} data-testid={`shop-delete-${s.id}`} className="h-9 px-3 rounded-lg bg-red-50 text-red-600 text-xs font-medium">{t("delete")}</button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+        {isOwner && (
+          <div className="flex gap-2 mt-3">
+            <input value={shopName} onChange={(e) => setShopName(e.target.value)} placeholder={t("shop_name")} data-testid="new-shop-name" className="flex-1 h-12 rounded-lg border border-stone-300 px-3 text-sm" />
+            <button onClick={doAdd} disabled={busy || !shopName.trim()} data-testid="new-shop-add" className="h-12 px-4 rounded-xl bg-[#B45309] hover:bg-[#92400E] text-white font-semibold text-sm disabled:opacity-50">
+              {t("add_shop")}
+            </button>
+          </div>
+        )}
+      </Card>
+
       <Card className="p-5 rounded-2xl">
         <div className="text-xs font-bold uppercase tracking-widest text-stone-500 mb-2">{t("signed_in_as")}</div>
         <div className="font-heading text-lg font-semibold">{user?.name}</div>

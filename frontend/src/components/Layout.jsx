@@ -3,6 +3,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import { useApp } from "@/context/AppContext";
 import { LayoutDashboard, Package, Receipt, Camera, ShoppingBag, Users, Truck, BarChart3, Settings, LogOut, LayoutTemplate, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import ShopSwitcher from "@/components/ShopSwitcher";
 
 export default function Layout({ children }) {
   const { t, lang, setLang, user, logout } = useApp();
@@ -44,6 +45,7 @@ export default function Layout({ children }) {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <ShopSwitcher />
             <div className="hidden md:flex items-center gap-1 bg-stone-100 rounded-xl p-1">
               <button
                 data-testid="lang-en"

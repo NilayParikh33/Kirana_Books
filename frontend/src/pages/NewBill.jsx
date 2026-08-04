@@ -10,6 +10,7 @@ import { Plus, Trash2, Save, ScanLine, LayoutTemplate, Bookmark } from "lucide-r
 import { toast } from "sonner";
 import { guToLatin } from "@/i18n";
 import BarcodeScanner from "@/components/BarcodeScanner";
+import VoiceRecorder from "@/components/VoiceRecorder";
 
 const UNITS = ["kg", "gm", "L", "ml", "pcs", "pack", "dozen", "bag", "box", "bundle"];
 
@@ -123,6 +124,30 @@ export default function NewBill({ prefilledLines = null, prefilledCustomer = "" 
     } catch (err) { toast.error(err?.response?.data?.detail || "Failed"); }
   };
 
+  const appendVoiceLines = (voiceLines) => {
+    // For each voice line, append a bill line. If matched to catalog, use its rate.
+    const newLines = voiceLines.map((vl) => {
+      const it = vl.matched_item_id ? items.find((x) => x.id === vl.matched_item_id) : null;
+      const rate = it ? it.selling_price : 0;
+      const qty = Number(vl.quantity) || 1;
+      return {
+        item_id: it?.id || null,
+        name_en: vl.name_en || (it?.name_en || ""),
+        name_gu: vl.name_gu || (it?.name_gu || ""),
+        unit: vl.unit || (it?.unit || "pcs"),
+        quantity: qty,
+        rate,
+        total: qty * rate,
+      };
+    });
+    // If the current lines are all empty, replace them; otherwise append.
+    setLines((prev) => {
+      const hasContent = prev.some((l) => l.name_en || l.item_id);
+      return hasContent ? [...prev, ...newLines] : newLines;
+    });
+    toast.success(`+${newLines.length} lines`);
+  };
+
   const subtotal = useMemo(() => lines.reduce((s, l) => s + (l.total || 0), 0), [lines]);
   const total = Math.max(0, subtotal - (discount || 0));
 
@@ -150,7 +175,8 @@ export default function NewBill({ prefilledLines = null, prefilledCustomer = "" 
     <div className="space-y-4 pb-24">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <h1 className="font-heading text-3xl font-bold text-stone-900">{t("new_bill")}</h1>
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
+          <VoiceRecorder onLines={appendVoiceLines} />
           <Button variant="outline" onClick={() => setScanOpen(true)} data-testid="bill-scan-btn"
                   className="h-11 rounded-xl border-stone-300 font-medium">
             <ScanLine className="w-4 h-4 mr-2" /> {t("scan_barcode")}

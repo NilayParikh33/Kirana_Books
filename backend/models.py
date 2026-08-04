@@ -22,6 +22,7 @@ class User(BaseModel):
     password_hash: str
     role: Literal["owner", "staff"] = "owner"
     language: Literal["en", "gu"] = "en"
+    active_shop_id: Optional[str] = None
     created_at: str = Field(default_factory=now_iso)
 
 
@@ -32,6 +33,28 @@ class UserPublic(BaseModel):
     email: Optional[str] = None
     role: str
     language: str
+    active_shop_id: Optional[str] = None
+
+
+class Shop(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=new_id)
+    name: str
+    created_by: str = ""
+    created_at: str = Field(default_factory=now_iso)
+
+
+class ShopInput(BaseModel):
+    name: str
+
+
+class OtpRequest(BaseModel):
+    identifier: str  # phone or email
+
+
+class OtpVerify(BaseModel):
+    identifier: str
+    code: str
 
 
 class RegisterInput(BaseModel):
@@ -50,6 +73,7 @@ class LoginInput(BaseModel):
 class Item(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=new_id)
+    shop_id: str = ""
     name_en: str
     name_gu: str = ""
     unit: Literal["kg", "gm", "L", "ml", "pcs", "pack", "dozen", "bag", "box", "bundle"] = "pcs"
@@ -82,6 +106,7 @@ class TemplateLine(BaseModel):
 class BillTemplate(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=new_id)
+    shop_id: str = ""
     name: str
     customer_id: Optional[str] = None
     customer_name: str = ""
@@ -102,6 +127,7 @@ class TemplateInput(BaseModel):
 class Customer(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=new_id)
+    shop_id: str = ""
     name: str
     phone: str = ""
     address: str = ""
@@ -122,6 +148,7 @@ class CustomerInput(BaseModel):
 class Supplier(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=new_id)
+    shop_id: str = ""
     name: str
     phone: str = ""
     address: str = ""
@@ -148,6 +175,7 @@ class BillLine(BaseModel):
 class Bill(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=new_id)
+    shop_id: str = ""
     bill_no: str
     customer_id: Optional[str] = None
     customer_name: str = ""
@@ -187,6 +215,7 @@ class PurchaseLine(BaseModel):
 class Purchase(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=new_id)
+    shop_id: str = ""
     purchase_no: str
     supplier_id: Optional[str] = None
     supplier_name: str = ""
@@ -227,3 +256,17 @@ class PhotoReadResult(BaseModel):
     returned_lines: int = 0
     rows: List[PhotoRow] = []
     warnings: List[str] = []
+
+
+class VoiceLine(BaseModel):
+    name_en: str = ""
+    name_gu: str = ""
+    quantity: Optional[float] = None
+    unit: str = ""
+    matched_item_id: Optional[str] = None
+
+
+class VoiceParseResult(BaseModel):
+    transcript: str
+    language_detected: Optional[str] = None
+    lines: List[VoiceLine] = []
