@@ -1,0 +1,137 @@
+{
+  "project_context": {
+    "app_type": "hybrid_fullstack_pwa",
+    "theme": "Warm Indian Utility (Earthy & Trustworthy)",
+    "primary_audience": "Kirana (Grocery) Store Owners and Staff",
+    "core_vibe": "Reliable, Fast, Touch-Friendly, Culturally Resonant but Modern"
+  },
+  "typography": {
+    "instructions": "Use Noto Sans Gujarati for all Gujarati script. Use Outfit for English headings and DM Sans for English body text/numbers. Ensure high legibility for prices and quantities.",
+    "fonts": {
+      "headings_english": "Outfit",
+      "body_english_numbers": "DM Sans",
+      "gujarati_script": "Noto Sans Gujarati"
+    },
+    "hierarchy": {
+      "h1_dashboard": "text-3xl sm:text-4xl font-bold tracking-tight text-stone-900",
+      "h2_section": "text-xl sm:text-2xl font-semibold tracking-tight text-stone-800",
+      "h3_card": "text-lg font-medium text-stone-800",
+      "body": "text-base text-stone-600 leading-relaxed",
+      "labels": "text-xs font-bold uppercase tracking-widest text-stone-500",
+      "prices_numbers": "font-mono font-medium tracking-tight text-stone-900"
+    }
+  },
+  "colors": {
+    "instructions": "Avoid generic SaaS blues/purples. Use an earthy, warm palette that reflects Indian spices and trust. Ensure high contrast for counter use under varying lighting.",
+    "palette": {
+      "background": {
+        "main": "#FAF9F6",
+        "card": "#FFFFFF",
+        "highlight": "#FFF7ED"
+      },
+      "primary": {
+        "DEFAULT": "#B45309",
+        "hover": "#92400E",
+        "foreground": "#FFFFFF",
+        "description": "Deep Amber / Turmeric - Warm, inviting, action-oriented"
+      },
+      "secondary": {
+        "DEFAULT": "#166534",
+        "hover": "#14532D",
+        "foreground": "#FFFFFF",
+        "description": "Forest Green - Trust, success, paid bills, stock"
+      },
+      "accent_alert": {
+        "warning": "#F59E0B",
+        "error": "#DC2626",
+        "crossed_out": "#78716C"
+      },
+      "text": {
+        "primary": "#1C1917",
+        "secondary": "#57534E",
+        "muted": "#A8A29E"
+      },
+      "border": "#E7E5E4"
+    }
+  },
+  "visual_enhancers": {
+    "surfaces": {
+      "cards": "bg-white rounded-2xl border border-stone-200 shadow-sm",
+      "headers": "bg-white/90 backdrop-blur-md border-b border-stone-200 sticky top-0 z-50",
+      "bottom_actions": "bg-white border-t border-stone-200 p-4 pb-safe sticky bottom-0 z-50 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]",
+      "low_confidence_row": "bg-amber-50/50 border-l-4 border-amber-500",
+      "cancelled_row": "opacity-50 bg-stone-50 text-stone-500 line-through"
+    },
+    "radii": {
+      "buttons": "rounded-xl",
+      "cards": "rounded-2xl",
+      "inputs": "rounded-lg",
+      "images": "rounded-lg"
+    }
+  },
+  "components_and_layouts": {
+    "buttons": {
+      "primary": "h-14 w-full bg-primary text-white text-lg font-semibold rounded-xl active:scale-[0.98] transition-transform",
+      "secondary": "h-14 w-full bg-stone-100 text-stone-800 text-lg font-semibold rounded-xl active:scale-[0.98] transition-transform",
+      "action_icon": "h-12 w-12 flex items-center justify-center rounded-xl bg-stone-100 text-stone-700"
+    },
+    "inputs": {
+      "text": "h-14 px-4 bg-white border border-stone-300 rounded-lg text-lg focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all",
+      "search": "h-12 pl-12 pr-4 bg-stone-100 border-transparent rounded-xl text-base"
+    },
+    "billing_screen": {
+      "layout": "Mobile-first single column. Item list takes up main scrollable area. A thick, sticky bottom bar holds the 'Total' and 'Pay/Save' actions so it's always under the thumb."
+    },
+    "photo_to_bill_review_screen": {
+      "layout": "List of editable rows. Each row is a distinct card. Inside the card: Top row shows the cropped image of the handwritten text or the raw extracted text in a muted color. Bottom row shows editable fields (Item Name, Qty, Rate, Total).",
+      "confidence_flags": "If LLM confidence < 80%, highlight the row with `bg-amber-50` and add a 'Review Needed' icon. Block 'Create Bill' until the user taps 'Confirm' on all flagged rows."
+    },
+    "dashboard_grid": {
+      "layout": "Bento Grid style. Top cards: Today's Sales (large, spanning full width), Pending Credit (warning color), Low Stock Alerts. Use `grid-cols-2` for quick stats."
+    }
+  },
+  "motion_and_interactions": {
+    "clicks": "Use subtle scale down (`active:scale-95`) on large touch targets for tactile feedback.",
+    "page_transitions": "Slide up for modals and bottom sheets. Fade in for standard page transitions.",
+    "toasts": "Use 'sonner' for bottom-center toast notifications to confirm actions like 'Item added', 'Bill Saved', 'Stock updated'."
+  },
+  "icons_and_assets": {
+    "library": "lucide-react",
+    "usage": "Use thick, legible icons. Stroke width 2 or 2.5 for clarity on small screens."
+  },
+  "media": {
+    "image_urls": [
+      {
+        "url": "https://images.unsplash.com/photo-1596040033229-a9821ebd058d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Njd8MHwxfHNlYXJjaHwyfHxpbmRpYW4lMjBzcGljZXMlMjBhZXN0aGV0aWMlMjBiYWNrZ3JvdW5kfGVufDB8fHx8MTc4NTg2NjYwMHww&ixlib=rb-4.1.0&q=85",
+        "description": "Indian Spices background. Use for the Login Page background or Onboarding hero section to establish context and warmth."
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1655522060985-6769176edff7?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzZ8MHwxfHNlYXJjaHwyfHxtb2Rlcm4lMjBncm9jZXJ5JTIwc3RvcmUlMjBjb3VudGVyJTIwd2FybXxlbnwwfHx8fDE3ODU4NjY2MDB8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Warm grocery store shelf. Use as an optional visual in the Items Master empty state or settings cover."
+      }
+    ]
+  },
+  "accessibility_and_ux": {
+    "touch_targets": "CRITICAL: All interactive elements (buttons, inputs, dropdowns) MUST have a minimum height of 48px (`h-12`) to accommodate fat-finger taps on the shop counter.",
+    "contrast": "Ensure text contrast meets APCA/WCAG standards. Do not use light grey text on white for essential data (like prices or stock counts).",
+    "bilingual_support": "Ensure UI layouts don't break when text length changes between English and Gujarati. Add a global language toggle switch in the main navigation or header."
+  },
+  "instructions_to_main_agent": [
+    "Use standard `.js` and `.jsx` extensions. Do not use TypeScript.",
+    "Initialize Tailwind CSS with the custom fonts and color palette defined above.",
+    "Do not use generic 'inter' for headings. Inject Google Fonts 'Outfit', 'DM Sans', and 'Noto Sans Gujarati' into the base HTML.",
+    "Build the dashboard using pure HTML/Tailwind for structural layout (bento grid) and Shadcn UI components for interactive logic (dialogs, selects).",
+    "For the 'Photo-to-Bill' Review Screen, mock the LLM response data containing items, confidence scores, and raw_text.",
+    "Implement the 'Photo-to-Bill' table using a responsive card-based list layout rather than a standard HTML table to maintain readability on mobile phones.",
+    "Ensure the bottom 'Pay/Create Bill' bar on the billing screen is fixed/sticky to the bottom (`fixed bottom-0 left-0 right-0`).",
+    "Incorporate `data-testid` attributes on all buttons, form inputs, and interactive cards for testing."
+  ],
+  "universal_guidelines_for_main_agent": [
+    "Do not create generic centered layouts. Use full-width mobile-first designs with proper padding (e.g., `p-4 md:p-6`).",
+    "Create depth using layered UI: background off-white, cards pure white, sticky actions with soft drop shadows.",
+    "Do not apply global `transition: all`. Use specific transitions like `transition-colors` or `transition-transform`.",
+    "Avoid generic AI emoji icons. Use `lucide-react`.",
+    "Add 'sonner' toast notifications for all transactional successes or errors.",
+    "Never use placeholder image URLs like 'via.placeholder.com'. Use the provided Unsplash URLs."
+  ]
+}
