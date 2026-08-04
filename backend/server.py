@@ -506,8 +506,8 @@ async def cash_delete(eid: str, user=Depends(require_owner), shop_id: str = Depe
     entry = await db.cash_entries.find_one({"id": eid, "shop_id": shop_id}, {"_id": 0})
     if not entry:
         raise HTTPException(404, "Entry not found")
-    if entry.get("ref_type") in ("bill", "purchase"):
-        raise HTTPException(400, "Cannot delete auto-logged entry. Delete the source bill/purchase instead.")
+    if entry.get("ref_type") in ("bill", "purchase", "return"):
+        raise HTTPException(400, "Cannot delete auto-logged entry. Delete the source bill/purchase/return instead.")
     await db.cash_entries.delete_one({"id": eid, "shop_id": shop_id})
     return {"ok": True}
 

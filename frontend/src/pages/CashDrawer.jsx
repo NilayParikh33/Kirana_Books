@@ -91,7 +91,7 @@ export default function CashDrawer() {
       <div className="space-y-2">
         {data.entries.map((e) => {
           const isIn = e.type === "in";
-          const isAuto = e.ref_type === "bill" || e.ref_type === "purchase";
+          const isAuto = e.ref_type === "bill" || e.ref_type === "purchase" || e.ref_type === "return";
           return (
             <Card key={e.id} className="p-4 rounded-2xl flex items-center justify-between gap-3" data-testid={`cash-entry-${e.id}`}>
               <div className="flex items-center gap-3 min-w-0">

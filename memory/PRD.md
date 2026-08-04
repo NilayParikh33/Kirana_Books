@@ -30,6 +30,11 @@ A bilingual (Gujarati/English) inventory, billing, and purchasing web applicatio
 - PDF bills: ReportLab + embedded Noto Sans Gujarati (Regular + Bold TTFs in /app/backend/fonts).
 - PWA manifest at /public/manifest.json.
 
+## Enhancement round 4 (Feb 4, 2026)
+- **Return Bill**: New `returns` collection. `POST /api/bills/{id}/return` records a return with per-line quantity validation (blocks over-return), restores stock, adds a `ref_type='return'` cash-out entry when `refund_amount > 0`, and reduces customer credit outstanding by (total − refund). New `/returns` list + `/returns/{id}` view, return-receipt PDF (Noto Sans Gujarati). On the bill view, "Record return" button opens a dialog showing remaining qty per line and a live total.
+- **Daily Z-Report**: `GET /api/reports/z-report?date=YYYY-MM-DD` aggregates a single day: bill count + total sales, returns net, cash in/out/net, purchases, credit outstanding, top 5 items by qty and revenue (net of returns). PDF variant on `/pdf`. Green Z-Report card on the Reports page with date picker + one-tap "Download Z-Report".
+- Testing: iteration 5 → 15/15 backend + 100% frontend. Refund cash entries are now protected from manual delete.
+
 ## Enhancement round 3 (Feb 4, 2026)
 - **Barcode Print**: New `GET /api/items/{id}/labels?count=N` endpoint returns a printable A4 label sheet (3×8 grid, 24 per page, capped 1-240). Each label shows shop name, English + Gujarati item name, price, unit, and a scannable EAN-13/Code-128 barcode. Frontend "Printer" icon on every item card opens a count dialog and auto-triggers `window.print()` on the generated PDF.
 - **Cash Drawer**: New `cash_entries` collection + `/api/cash-drawer` (GET list-by-date, POST add, DELETE owner-only). Bills and purchases now auto-log their paid amount as cash-in/out with `ref_type='bill'|'purchase'`. Deleting a bill reverts its cash entry. New `/cash-drawer` page shows today's Cash In / Cash Out / Net stat cards, date picker, entries list with color-coded arrows and "Auto-logged" badges, and manual add-entry dialog with 6 categories (sale/purchase/expense/opening/adjustment/other).
