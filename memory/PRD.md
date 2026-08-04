@@ -30,6 +30,11 @@ A bilingual (Gujarati/English) inventory, billing, and purchasing web applicatio
 - PDF bills: ReportLab + embedded Noto Sans Gujarati (Regular + Bold TTFs in /app/backend/fonts).
 - PWA manifest at /public/manifest.json.
 
+## Enhancement round 3 (Feb 4, 2026)
+- **Barcode Print**: New `GET /api/items/{id}/labels?count=N` endpoint returns a printable A4 label sheet (3×8 grid, 24 per page, capped 1-240). Each label shows shop name, English + Gujarati item name, price, unit, and a scannable EAN-13/Code-128 barcode. Frontend "Printer" icon on every item card opens a count dialog and auto-triggers `window.print()` on the generated PDF.
+- **Cash Drawer**: New `cash_entries` collection + `/api/cash-drawer` (GET list-by-date, POST add, DELETE owner-only). Bills and purchases now auto-log their paid amount as cash-in/out with `ref_type='bill'|'purchase'`. Deleting a bill reverts its cash entry. New `/cash-drawer` page shows today's Cash In / Cash Out / Net stat cards, date picker, entries list with color-coded arrows and "Auto-logged" badges, and manual add-entry dialog with 6 categories (sale/purchase/expense/opening/adjustment/other).
+- Testing: iteration 4 → 22/22 backend + 100% frontend.
+
 ## Enhancement round 2 (Feb 4, 2026)
 - **OTP Login (Demo mode)**: New tabs on Login page — Password / OTP. POST /api/auth/otp/send generates a 6-digit code (5-min expiry), returns it in the response as `otp` and logs it server-side. Green "Demo mode" notice displays the code on-screen so shopkeepers can log in instantly. Real SMS provider can be dropped in later by replacing the `send` endpoint.
 - **Multi-Shop**: New `shops` collection, User.active_shop_id, and `shop_id` on every Item/Bill/Customer/Supplier/Purchase/Template document. Startup migration auto-creates "Main Shop" and backfills all existing data + users. Header shop-switcher pill + Settings page section for owners to add/switch/delete shops. Every list/CRUD endpoint filters by `Depends(get_shop)`. Bill numbering is per-shop.
