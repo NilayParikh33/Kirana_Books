@@ -1,0 +1,38 @@
+{
+  "summary": "Iteration 5 (Returns + Z-Report) tested end-to-end. Backend: 15/15 pytest cases green — return happy path, ref_type='return' cash-out on refund>0, no cash entry when refund=0, customer balance reduces by (total-refund) on credit-bill return, validation (empty lines, item-not-on-bill, quantity-exceeds-remaining), partial→over→full sequence, list sort desc, shop-scope isolation, single/404, per-bill returns list, Gujarati PDF, Z-Report shape (all 19 fields present, net_sales=total_sales-return_amount, net_cash=cash_in-cash_out), specific-date filter (empty for 2020-01-01), PDF ~2-4KB starts with %PDF, top_by_qty/amount correctly subtract returned quantities (10 sold − 3 returned = 7 qty, 140 amount). Frontend: nav-returns link (RotateCcw) in sidebar, /reports z-report-card + z-date (defaults to today 2026-08-04) + z-download button, /returns shows 15+ existing rows (empty state not shown when populated), /returns/{id} view + return-view-pdf, /bills/{id} shows bill-return-btn only when remaining>0, dialog has return-line-0/qty-0/refund/notes/submit/total, submit initially disabled, max attr correctly caps qty (max=10 initially, drops to max=8 after returning 2), return-total formatted as −₹150.00, submit succeeds with toast 'Return recorded', bill-return-link-{id} appears in RETURNS section on the bill afterward, /returns list count grew from 15 to 16, /cash-drawer surfaces new cash-out with 'Refund' note and ₹150, item stock restored from 90 → 92, Gujarati translations render on /returns (રિટર્ન), /reports (Z-રિપોર્ટ + રિપોર્ટ heading).",
+  "backend_issues": { "critical": [], "minor": [] },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "NewBill customer <select>", "issues": ["Pre-existing React hydration warning: <span data-ve-dynamic> is rendered as a child of <option>, which is invalid HTML. Emitted from NewBill.jsx line ~200 bill-customer select. Non-blocking, unrelated to iter 5."]},
+      {"screen": "Reports (Recharts SALES card)", "issues": ["Pre-existing Recharts warning: 'width(-1) and height(-1)' on the chart container when it renders before layout settles. Cosmetic/non-blocking."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_returns_and_zreport.py",
+    "/app/test_reports/pytest/iter5_results.xml"
+  ],
+  "action_items": [
+    "(Optional, pre-existing) NewBill.jsx line ~200: remove the <span> wrapper inside <option> children (or stop injecting data-ve-dynamic spans into <option>) to silence React hydration warning.",
+    "(Optional) Date-range query in _aggregate_z_report and /cash-drawer still uses the 'day + T99' string-prefix hack — works for ISO-with-T timestamps but is fragile. Consider explicit end-of-day timestamp.",
+    "(Optional) refund cash-out uses ref_type='return', so the DELETE /cash-drawer/{id} guard (which only blocks 'bill'|'purchase') would allow an owner to delete a refund entry — orphaning the Return record's cash side. Consider adding 'return' to the guard list, or hiding the delete button for auto-logged refund entries."
+  ],
+  "critical_code_review_comments": [
+    "server.py create_return correctly restores stock, inserts ref_type='return' cash-out only when refund>0, and reduces customer.balance by (total-refund) — matches spec exactly.",
+    "Return-quantity validation aggregates prior returns per key = item_id or name_en; uses 1e-6 float tolerance — good.",
+    "Delete guard for cash entries only excludes ref_type in ('bill','purchase'). ref_type='return' entries CAN be deleted by owner. Since deleting a refund cash entry does NOT re-play the return, this can silently unbalance the drawer. Recommend adding 'return' to the guard OR mirror the delete_bill pattern for a hypothetical delete_return endpoint.",
+    "There is no DELETE /api/returns/{id} endpoint — good (prevents accidental reversal that would need complex cash/stock/balance unwinding). Just make sure the UI never suggests it.",
+    "Z-Report top_items filter `if v['quantity'] > 0` correctly hides fully-returned items; edge case: if returned qty slightly exceeds sold (shouldn't happen due to validation) the item would just disappear — fine.",
+    "generate_z_report_pdf/generate_return_pdf: not inspected in detail, but PDFs render (start with %PDF, ~2-4KB, Gujarati language flag preserved) — OK.",
+    "_next_return_no uses `count_documents + 1` per shop, race-safe only under single-writer; concurrent creates could collide. Same pattern as _next_bill_no / _next_purchase_no — pre-existing project-wide."
+  ],
+  "updated_files": ["/app/backend/tests/test_returns_and_zreport.py"],
+  "success_rate": {"backend": "100% (15/15)", "frontend": "100% for tested flows"},
+  "test_credentials": "Owner: owner@kirana.local/owner123; Staff: staff@kirana.local/staff123 (memory/test_credentials.md is empty — populated only implicitly by iter 1 seed)",
+  "seed_data_creation": "Backend tests created TEST_Iter5_* items/customers/bills/returns; UI E2E created 1 TEST_UI_Return_Item + Bill B-2026-00024 + 1 return + cash-out ₹150. All prefixed with TEST_ for easy cleanup. Language was flipped to gu briefly then restored to en for owner.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "New endpoints (iter 5): POST /api/bills/{bid}/return, GET /api/returns, GET /api/returns/{rid}, GET /api/bills/{bid}/returns, GET /api/returns/{rid}/pdf, GET /api/reports/z-report, GET /api/reports/z-report/pdf. Return side-effects: stock +qty, cash_entries ref_type='return' when refund>0, customer.balance -=(total-refund). Frontend testids: nav-returns, z-report-card, z-date, z-download, return-row-{id}, empty-returns, return-view-pdf, bill-return-btn, return-line-{i}, return-qty-{i}, return-refund, return-notes, return-submit, return-total, bill-return-link-{id}. i18n keys used on tested pages: રિટર્ન, Z-રિપોર્ટ, રિપોર્ટ, રિફંડ. Known pre-existing warnings: (1) <span> child of <option> in NewBill bill-customer select, (2) Recharts width/height(-1) on Reports SALES chart. Owner has language='en' at end of run.",
+  "rca of the issue": "N/A — all tests green."
+}

@@ -1,7 +1,7 @@
 import React from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useApp } from "@/context/AppContext";
-import { LayoutDashboard, Package, Receipt, Camera, ShoppingBag, Users, Truck, BarChart3, Settings, LogOut, LayoutTemplate, WifiOff, Banknote } from "lucide-react";
+import { LayoutDashboard, Package, Receipt, Camera, ShoppingBag, Users, Truck, BarChart3, Settings, LogOut, LayoutTemplate, WifiOff, Banknote, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ShopSwitcher from "@/components/ShopSwitcher";
 
@@ -20,6 +20,7 @@ export default function Layout({ children }) {
     { to: "/", icon: LayoutDashboard, label: t("dashboard"), testid: "nav-dashboard" },
     { to: "/items", icon: Package, label: t("items"), testid: "nav-items" },
     { to: "/bills", icon: Receipt, label: t("bills"), testid: "nav-bills" },
+    { to: "/returns", icon: RotateCcw, label: t("returns"), testid: "nav-returns" },
     { to: "/photo-to-bill", icon: Camera, label: t("photo_bill"), testid: "nav-photo-bill" },
     { to: "/templates", icon: LayoutTemplate, label: t("templates"), testid: "nav-templates" },
     { to: "/purchases", icon: ShoppingBag, label: t("purchases"), testid: "nav-purchases" },

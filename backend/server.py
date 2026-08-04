@@ -33,12 +33,14 @@ from models import (
     BillTemplate, TemplateInput,
     Shop, ShopInput, OtpRequest, OtpVerify,
     CashEntry, CashEntryInput,
+    BillReturn, ReturnInput, ReturnLine,
     PhotoReadResult, VoiceParseResult, now_iso,
 )
 from auth import hash_password, verify_password, make_token, get_current_user, require_owner
 from photo_reader import read_image_or_pdf, parse_csv_bytes, parse_excel_bytes, parse_docx_bytes
 from pdf_gen import generate_bill_pdf
 from label_gen import generate_labels_pdf
+from report_gen import generate_z_report_pdf, generate_return_pdf
 from seed import seed_if_empty
 import voice_parser
 import random
@@ -508,6 +510,196 @@ async def cash_delete(eid: str, user=Depends(require_owner), shop_id: str = Depe
         raise HTTPException(400, "Cannot delete auto-logged entry. Delete the source bill/purchase instead.")
     await db.cash_entries.delete_one({"id": eid, "shop_id": shop_id})
     return {"ok": True}
+
+
+# ---------------- RETURNS ---------------- #
+
+async def _next_return_no(shop_id: str):
+    c = await db.returns.count_documents({"shop_id": shop_id}) + 1
+    yr = datetime.now(timezone.utc).year
+    return f"R-{yr}-{c:05d}"
+
+
+@api.get("/returns")
+async def list_returns(user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    return await db.returns.find({"shop_id": shop_id}, {"_id": 0}).sort("created_at", -1).to_list(200)
+
+
+@api.get("/returns/{rid}")
+async def get_return(rid: str, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    r = await db.returns.find_one({"id": rid, "shop_id": shop_id}, {"_id": 0})
+    if not r:
+        raise HTTPException(404, "Return not found")
+    return r
+
+
+@api.get("/bills/{bid}/returns")
+async def list_returns_for_bill(bid: str, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    return await db.returns.find({"bill_id": bid, "shop_id": shop_id}, {"_id": 0}).sort("created_at", -1).to_list(50)
+
+
+@api.post("/bills/{bid}/return", response_model=BillReturn)
+async def create_return(bid: str, body: ReturnInput, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    bill = await db.bills.find_one({"id": bid, "shop_id": shop_id}, {"_id": 0})
+    if not bill:
+        raise HTTPException(404, "Bill not found")
+    if not body.lines:
+        raise HTTPException(400, "Return has no lines")
+
+    # Validate each return line qty <= original bill line qty (net of prior returns)
+    prior_returns = await db.returns.find({"bill_id": bid, "shop_id": shop_id}, {"_id": 0}).to_list(50)
+    already_returned = {}
+    for pr in prior_returns:
+        for pl in pr.get("lines", []):
+            key = pl.get("item_id") or pl.get("name_en")
+            already_returned[key] = already_returned.get(key, 0) + float(pl.get("quantity", 0))
+
+    for rl in body.lines:
+        if not rl.name_en or rl.quantity <= 0:
+            raise HTTPException(400, "Every return line must have a name and quantity > 0")
+        # find matching bill line
+        key = rl.item_id or rl.name_en
+        orig = next((bl for bl in bill.get("lines", []) if (bl.get("item_id") or bl.get("name_en")) == key), None)
+        if orig is None:
+            raise HTTPException(400, f"Item '{rl.name_en}' is not on bill {bill['bill_no']}")
+        remaining = float(orig.get("quantity", 0)) - already_returned.get(key, 0)
+        if rl.quantity > remaining + 1e-6:
+            raise HTTPException(400, f"Return quantity for '{rl.name_en}' exceeds remaining ({remaining:g})")
+
+    total = sum(l.total for l in body.lines)
+    refund = max(0.0, min(float(body.refund_amount or 0), total))
+
+    ret = BillReturn(
+        return_no=await _next_return_no(shop_id),
+        shop_id=shop_id,
+        bill_id=bid, bill_no=bill.get("bill_no", ""),
+        customer_id=bill.get("customer_id"), customer_name=bill.get("customer_name", ""),
+        lines=body.lines, total=total, refund_amount=refund,
+        notes=body.notes, language=body.language, created_by=user["id"],
+    )
+    await db.returns.insert_one(ret.model_dump())
+
+    # 1. Restore stock
+    for line in body.lines:
+        if line.item_id:
+            await db.items.update_one({"id": line.item_id, "shop_id": shop_id},
+                                      {"$inc": {"stock": float(line.quantity)}})
+
+    # 2. Cash refund (if any) → cash-out entry
+    if refund > 0:
+        ce = CashEntry(shop_id=shop_id, type="out", amount=refund,
+                       category="sale", note=f"Refund for Bill {bill.get('bill_no','')}",
+                       ref_type="return", ref_id=ret.id, created_by=user["id"])
+        await db.cash_entries.insert_one(ce.model_dump())
+
+    # 3. Adjust customer balance — reduce outstanding by (total - refund)
+    #    (they owed us `total` less; refund reduces cash but not their credit.)
+    outstanding_reduction = total - refund
+    if bill.get("customer_id") and outstanding_reduction > 0:
+        await db.customers.update_one({"id": bill["customer_id"], "shop_id": shop_id},
+                                      {"$inc": {"balance": -outstanding_reduction}})
+
+    return ret
+
+
+@api.get("/returns/{rid}/pdf")
+async def return_pdf(rid: str, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    r = await db.returns.find_one({"id": rid, "shop_id": shop_id}, {"_id": 0})
+    if not r:
+        raise HTTPException(404, "Return not found")
+    shop = await db.shops.find_one({"id": shop_id}, {"_id": 0})
+    pdf = generate_return_pdf(r, shop_name=(shop or {}).get("name", "Kirana Store"))
+    rn = r.get("return_no", "return")
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="return-{rn}.pdf"'})
+
+
+# ---------------- Z-REPORT ---------------- #
+
+async def _aggregate_z_report(shop_id: str, day: str, shop_name: str) -> dict:
+    """Aggregate one day of activity for a Z-Report."""
+    day_lo = day
+    day_hi = day + "T99"
+
+    bills = await db.bills.find({"shop_id": shop_id, "created_at": {"$gte": day_lo, "$lt": day_hi}}, {"_id": 0}).to_list(5000)
+    all_bills = await db.bills.find({"shop_id": shop_id}, {"_id": 0}).to_list(20000)
+    purchases = await db.purchases.find({"shop_id": shop_id, "created_at": {"$gte": day_lo, "$lt": day_hi}}, {"_id": 0}).to_list(2000)
+    returns = await db.returns.find({"shop_id": shop_id, "created_at": {"$gte": day_lo, "$lt": day_hi}}, {"_id": 0}).to_list(2000)
+    cash = await db.cash_entries.find({"shop_id": shop_id, "created_at": {"$gte": day_lo, "$lt": day_hi}}, {"_id": 0}).to_list(2000)
+
+    total_sales = sum(b["total"] for b in bills)
+    paid_count = sum(1 for b in bills if b.get("status") == "paid")
+    partial_count = sum(1 for b in bills if b.get("status") == "partial")
+    credit_count = sum(1 for b in bills if b.get("status") == "credit")
+
+    return_amount = sum(r.get("total", 0) for r in returns)
+    net_sales = total_sales - return_amount
+
+    total_purchases = sum(p.get("total", 0) for p in purchases)
+    cash_in = sum(c["amount"] for c in cash if c["type"] == "in")
+    cash_out = sum(c["amount"] for c in cash if c["type"] == "out")
+    pending_credit = sum(max(0, b["total"] - b.get("amount_paid", 0)) for b in all_bills)
+
+    # Top items — aggregate across today's bill lines
+    agg = {}
+    for b in bills:
+        for l in b.get("lines", []):
+            key = l.get("item_id") or l.get("name_en")
+            e = agg.setdefault(key, {"name_en": l.get("name_en"), "name_gu": l.get("name_gu",""),
+                                     "unit": l.get("unit"), "quantity": 0, "amount": 0})
+            e["quantity"] += float(l.get("quantity", 0))
+            e["amount"] += float(l.get("total", 0))
+    # Subtract returned items
+    for r in returns:
+        for l in r.get("lines", []):
+            key = l.get("item_id") or l.get("name_en")
+            if key in agg:
+                agg[key]["quantity"] -= float(l.get("quantity", 0))
+                agg[key]["amount"] -= float(l.get("total", 0))
+    items_list = [v for v in agg.values() if v["quantity"] > 0]
+    top_by_qty = sorted(items_list, key=lambda x: -x["quantity"])[:5]
+    top_by_amount = sorted(items_list, key=lambda x: -x["amount"])[:5]
+
+    return {
+        "date": day,
+        "shop_name": shop_name,
+        "total_sales": total_sales,
+        "bill_count": len(bills),
+        "paid_count": paid_count,
+        "partial_count": partial_count,
+        "credit_count": credit_count,
+        "return_count": len(returns),
+        "return_amount": return_amount,
+        "net_sales": net_sales,
+        "cash_in": cash_in,
+        "cash_out": cash_out,
+        "net_cash": cash_in - cash_out,
+        "total_purchases": total_purchases,
+        "purchase_count": len(purchases),
+        "pending_credit": pending_credit,
+        "top_by_qty": top_by_qty,
+        "top_by_amount": top_by_amount,
+        "generated_at": now_iso(),
+    }
+
+
+@api.get("/reports/z-report")
+async def z_report_json(date: Optional[str] = None, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    from datetime import date as _date
+    day = date or _date.today().isoformat()
+    shop = await db.shops.find_one({"id": shop_id}, {"_id": 0})
+    return await _aggregate_z_report(shop_id, day, (shop or {}).get("name", "Kirana Store"))
+
+
+@api.get("/reports/z-report/pdf")
+async def z_report_pdf(date: Optional[str] = None, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    from datetime import date as _date
+    day = date or _date.today().isoformat()
+    shop = await db.shops.find_one({"id": shop_id}, {"_id": 0})
+    z = await _aggregate_z_report(shop_id, day, (shop or {}).get("name", "Kirana Store"))
+    pdf = generate_z_report_pdf(z, shop_name=z["shop_name"])
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="z-report-{day}.pdf"'})
 
 
 # ---------------- REPORTS ---------------- #

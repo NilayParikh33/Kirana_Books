@@ -291,3 +291,38 @@ class CashEntryInput(BaseModel):
     amount: float
     category: Literal["sale", "purchase", "expense", "opening", "adjustment", "other"] = "other"
     note: str = ""
+
+
+class ReturnLine(BaseModel):
+    item_id: Optional[str] = None
+    name_en: str
+    name_gu: str = ""
+    unit: str = "pcs"
+    quantity: float
+    rate: float
+    total: float
+
+
+class BillReturn(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=new_id)
+    shop_id: str = ""
+    return_no: str
+    bill_id: str
+    bill_no: str = ""
+    customer_id: Optional[str] = None
+    customer_name: str = ""
+    lines: List[ReturnLine] = []
+    total: float = 0.0
+    refund_amount: float = 0.0  # cash refunded to customer
+    notes: str = ""
+    language: Literal["en", "gu"] = "en"
+    created_by: str = ""
+    created_at: str = Field(default_factory=now_iso)
+
+
+class ReturnInput(BaseModel):
+    lines: List[ReturnLine]
+    refund_amount: float = 0.0
+    notes: str = ""
+    language: str = "en"
