@@ -30,6 +30,13 @@ A bilingual (Gujarati/English) inventory, billing, and purchasing web applicatio
 - PDF bills: ReportLab + embedded Noto Sans Gujarati (Regular + Bold TTFs in /app/backend/fonts).
 - PWA manifest at /public/manifest.json.
 
+## Enhancement round 1 (Feb 4, 2026)
+- **Barcode scan**: Item.barcode field + GET /api/items/by-barcode/{code}. BarcodeScanner component uses native `BarcodeDetector` API with camera; falls back to manual entry. Wired into Items dialog + NewBill (scan adds to line / increments if already present).
+- **Bulk Order Templates**: New `BillTemplate` collection with CRUD (/api/templates). New /templates page. NewBill has "Use template" picker + "Save as template" dialog. NewBill supports `?template={id}` URL param. PhotoToBill also has "Save as template" so a photo-read order can become a reusable template.
+- **WhatsApp Share**: On Bill view, "Share on WhatsApp" button. Uses `navigator.canShare({files:[pdf]})` for native share of the PDF where supported, falls back to `wa.me/{phone}?text=…` deep link with a summary message.
+- **Offline mode**: `/public/service-worker.js` registered from `index.js`. App shell cached; API GETs (items/bills/customers/suppliers/templates/reports/summary) stale-while-revalidate. Layout shows "You are offline — showing cached data" banner when `navigator.onLine=false`.
+- Testing: iteration 2 → 38/39 backend + 100% frontend. Remaining minor issue fixed (legacy items now backfill `barcode=''`).
+
 ## Backlog / P0-P1-P2
 - **P1**: Offline viewing of recent bills via service worker cache
 - **P1**: WhatsApp share of the PDF bill

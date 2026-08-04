@@ -37,7 +37,12 @@ async def seed_if_empty(db):
             docs.append(it.model_dump())
         await db.items.insert_many(docs)
     else:
-        # Backfill missing barcodes for existing seeded items (idempotent migration)
+        # Ensure barcode field exists on all items (even as empty string) for legacy docs
+        await db.items.update_many(
+            {"barcode": {"$exists": False}},
+            {"$set": {"barcode": ""}},
+        )
+        # Backfill known barcodes for existing seeded items (idempotent migration)
         for name_en, _, _, _, _, _, barcode in SEED_ITEMS:
             if barcode:
                 await db.items.update_one(
