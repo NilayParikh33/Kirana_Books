@@ -1,0 +1,31 @@
+{
+  "summary": "Full E2E test of Kirana bilingual billing PWA. 25/25 backend pytest tests passed including auth (owner/staff/wrong-pwd), items (RBAC cost_price masking for staff), CRUD for customers/suppliers, bills (stock decrement, status auto, bill_no, PDF with Gujarati, delete restores stock, staff blocked), purchases (owner-only, stock+cost update), reports (owner-only stock_valuation), and all Photo-to-Bill paths (CSV simple, CSV matrix, DOCX, needs_check flag, and the Gemini 3.1 Pro image OCR path called live via EMERGENT_LLM_KEY). Frontend E2E confirmed: login page with EN/GU toggles + demo creds, owner sees all 5 stat cards + stock_value, staff hides stock_value, language switcher swaps greeting to 'નમસ્તે', Items page renders seeded items (staff sees cost as '–'), NewBill has all bill-line-* testids, Photo→Bill CSV upload auto-matches to catalog (Rice→Rice (Basmati) rate 75, Sugar→Sugar rate 50, total ₹200), Create Bill enabled when rows complete.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "PhotoToBill catalog dropdown", "issues": ["React hydration warning: <span> cannot be child of <option> — caused by Emergent ve-dynamic wrapper inserting spans inside <option> tags. Harmless but pollutes console. Not our app code."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_kirana_backend.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py bill status logic ignores user-provided body.status — assigns from amount_paid vs total. This is intentional but the initial `status = body.status` line is dead code (line 220).",
+    "delete_bill (server.py) does not restore item cost_price if the deleted bill was the only historical reference; acceptable since bills don't set cost_price.",
+    "photo_reader.read_image_or_pdf: if Gemini returns text with confidence=0 and no rows, we still set expected_lines from data.get -> could be 0. Consider fallback OCR if returned_lines==0.",
+    "PDF generation is not covered by unit tests other than 200 + magic bytes; consider asserting Gujarati glyph presence via extraction.",
+    "server.py imports models/auth without package prefix — relies on cwd=/app/backend being in sys.path. Works with supervisor but could break under different invocation."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (25/25)", "frontend": "100% for tested flows"},
+  "test_credentials": "Owner: owner@kirana.local/owner123; Staff: staff@kirana.local/staff123 (from seed.py, documented in review request)",
+  "seed_data_creation": "Seed runs automatically on backend startup (seed.seed_if_empty). 20 items + owner + staff users seeded on empty DB. Test created and cleaned TEST_Item; TEST_Cust and TEST_Sup left behind (harmless).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "All backend endpoints pass. Frontend testids per spec plus additional: stat-today-sales, stat-month-sales, stat-pending-credit, stat-low-stock, stat-stock-value, dash-greeting, dash-photo-btn, dash-newbill-btn, logout-btn, lang-en, lang-gu. Photo→Bill CSV/DOCX are offline; Gemini path takes ~15-30s for image test. If retesting Gemini live, use PIL-generated image at /app/backend/fonts/NotoSansGujarati-Regular.ttf for Gujarati glyphs.",
+  "rca of the issue": "No issues found."
+}

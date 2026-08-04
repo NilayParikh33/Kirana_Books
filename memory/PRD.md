@@ -1,0 +1,43 @@
+# Kirana Books — PRD
+
+## Problem statement
+A bilingual (Gujarati/English) inventory, billing, and purchasing web application for an Indian kirana (grocery) store, usable by the shop owner and staff on any device. Critical feature: turn a handwritten Gujarati/English order photo (or PDF/DOCX/CSV/Excel) into an editable bill via a vision LLM, with per-line confidence flags and a mandatory review-and-edit step.
+
+## User personas
+- **Owner** — creates bills, buys stock, sees cost prices, overrides rates, deletes bills.
+- **Staff** — bills at counter, manages inventory, cannot see cost prices, cannot delete.
+- **Bulk customer** — caterer / event who submits handwritten mixed-script order lists.
+
+## Core requirements (static)
+1. Single responsive PWA (Safari/Chrome/Edge/Firefox; phone/tablet/desktop)
+2. Bilingual UI (English + ગુજરાતી) with a central i18n dictionary
+3. Gujarati Unicode on-screen and in PDF bills (Noto Sans Gujarati embedded)
+4. Numerals: accept both Gujarati (૦-૯) and Latin; store as Latin
+5. Items master (bilingual name, unit, cost/selling price, stock)
+6. Billing with owner-only rate override, paid/partial/credit statuses, printable PDF
+7. Purchases update stock and latest cost price
+8. Customers & Suppliers with running balance
+9. Reports (today/month sales, credit outstanding, stock valuation, low-stock)
+10. Owner vs Staff role gating
+11. Phone/email + password auth (JWT)
+12. **Photo → Bill hero feature**: image/PDF/DOCX/Excel/CSV → Gemini 3.1 Pro Vision → structured JSON with per-line confidence, cancelled flag, expected-vs-returned line count, catalog matching, mandatory review-and-edit, block Create Bill on incomplete rows. Photo is NOT stored — processed then deleted.
+
+## Implementation (Feb 4, 2026)
+- Backend: FastAPI (server.py, models.py, auth.py, photo_reader.py, pdf_gen.py, seed.py). MongoDB via motor. JWT auth, bcrypt passwords. Seeds 20 kirana items + owner/staff users on empty DB.
+- Frontend: React + Tailwind + Shadcn UI. Pages: Login, Register, Dashboard, Items, Bills (list + view), NewBill, PhotoToBill, Purchases, Customers, Suppliers, Reports, Settings.
+- i18n dictionary in `/app/frontend/src/i18n.js`, EN + GU strings.
+- Photo→Bill: uses `emergentintegrations` LlmChat with `gemini-3.1-pro-preview`. CSV/Excel parsed natively (simple + matrix formats). DOCX parsed natively.
+- PDF bills: ReportLab + embedded Noto Sans Gujarati (Regular + Bold TTFs in /app/backend/fonts).
+- PWA manifest at /public/manifest.json.
+
+## Backlog / P0-P1-P2
+- **P1**: Offline viewing of recent bills via service worker cache
+- **P1**: WhatsApp share of the PDF bill
+- **P2**: OTP login for phones
+- **P2**: Multi-shop / multi-branch
+- **P2**: GST slabs on items and GST-compliant invoice format
+- **P2**: Barcode scan for quick item pick during billing
+- **P2**: Recurring bulk-customer templates (re-run last week's order)
+
+## Next tasks
+See finish summary for tap-and-go picks.

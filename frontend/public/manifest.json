@@ -1,0 +1,13 @@
+{
+  "short_name": "Kirana Books",
+  "name": "Kirana Books · Bilingual Billing",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FAF9F6",
+  "theme_color": "#B45309",
+  "orientation": "portrait",
+  "icons": [
+    { "src": "/favicon.ico", "sizes": "48x48", "type": "image/x-icon" }
+  ]
+}
