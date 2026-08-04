@@ -32,11 +32,13 @@ from models import (
     Bill, BillInput, BillLine, Purchase, PurchaseInput, PurchaseLine,
     BillTemplate, TemplateInput,
     Shop, ShopInput, OtpRequest, OtpVerify,
+    CashEntry, CashEntryInput,
     PhotoReadResult, VoiceParseResult, now_iso,
 )
 from auth import hash_password, verify_password, make_token, get_current_user, require_owner
 from photo_reader import read_image_or_pdf, parse_csv_bytes, parse_excel_bytes, parse_docx_bytes
 from pdf_gen import generate_bill_pdf
+from label_gen import generate_labels_pdf
 from seed import seed_if_empty
 import voice_parser
 import random
@@ -240,6 +242,18 @@ async def item_by_barcode(code: str, user=Depends(get_current_user), shop_id: st
     return _strip_cost(it, user)
 
 
+@api.get("/items/{item_id}/labels")
+async def item_labels_pdf(item_id: str, count: int = 24, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    it = await db.items.find_one({"id": item_id, "shop_id": shop_id}, {"_id": 0})
+    if not it:
+        raise HTTPException(404, "Item not found")
+    shop = await db.shops.find_one({"id": shop_id}, {"_id": 0})
+    pdf = generate_labels_pdf(it, count=count, shop_name=(shop or {}).get("name", "Kirana Store"))
+    fname = (it.get("name_en") or "item").replace(" ", "-")
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="labels-{fname}.pdf"'})
+
+
 # ---------------- TEMPLATES ---------------- #
 
 @api.get("/templates")
@@ -372,6 +386,12 @@ async def create_bill(body: BillInput, user=Depends(get_current_user), shop_id: 
             await db.items.update_one({"id": line.item_id, "shop_id": shop_id}, {"$inc": {"stock": -float(line.quantity)}})
     if body.customer_id and (total - body.amount_paid) > 0:
         await db.customers.update_one({"id": body.customer_id, "shop_id": shop_id}, {"$inc": {"balance": total - body.amount_paid}})
+    # Cash-drawer auto-log: any amount paid on a bill is treated as cash-in
+    if body.amount_paid > 0:
+        ce = CashEntry(shop_id=shop_id, type="in", amount=float(body.amount_paid),
+                       category="sale", note=f"Bill {bill.bill_no}",
+                       ref_type="bill", ref_id=bill.id, created_by=user["id"])
+        await db.cash_entries.insert_one(ce.model_dump())
     return bill
 
 
@@ -387,6 +407,8 @@ async def delete_bill(bid: str, user=Depends(require_owner), shop_id: str = Depe
         outstanding = b.get("total", 0) - b.get("amount_paid", 0)
         if outstanding > 0:
             await db.customers.update_one({"id": b["customer_id"], "shop_id": shop_id}, {"$inc": {"balance": -outstanding}})
+    # Remove any cash entries tied to this bill
+    await db.cash_entries.delete_many({"ref_type": "bill", "ref_id": bid, "shop_id": shop_id})
     await db.bills.delete_one({"id": bid, "shop_id": shop_id})
     return {"ok": True}
 
@@ -437,7 +459,55 @@ async def create_purchase(body: PurchaseInput, user=Depends(require_owner), shop
             })
     if body.supplier_id and (total - body.amount_paid) > 0:
         await db.suppliers.update_one({"id": body.supplier_id, "shop_id": shop_id}, {"$inc": {"balance": total - body.amount_paid}})
+    # Cash-drawer auto-log: amount paid on a purchase is cash-out
+    if body.amount_paid > 0:
+        ce = CashEntry(shop_id=shop_id, type="out", amount=float(body.amount_paid),
+                       category="purchase", note=f"Purchase {p.purchase_no}",
+                       ref_type="purchase", ref_id=p.id, created_by=user["id"])
+        await db.cash_entries.insert_one(ce.model_dump())
     return p
+
+
+# ---------------- CASH DRAWER ---------------- #
+
+@api.get("/cash-drawer")
+async def cash_drawer(date: Optional[str] = None, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    """Get today's (or a given date's) cash entries + totals for the active shop."""
+    from datetime import date as _date
+    day = date or _date.today().isoformat()
+    q = {"shop_id": shop_id, "created_at": {"$gte": day, "$lt": day + "T99"}}
+    entries = await db.cash_entries.find(q, {"_id": 0}).sort("created_at", -1).to_list(500)
+    total_in = sum(e["amount"] for e in entries if e["type"] == "in")
+    total_out = sum(e["amount"] for e in entries if e["type"] == "out")
+    return {
+        "date": day,
+        "total_in": total_in,
+        "total_out": total_out,
+        "net": total_in - total_out,
+        "entries": entries,
+    }
+
+
+@api.post("/cash-drawer", response_model=CashEntry)
+async def cash_add(body: CashEntryInput, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    if body.amount <= 0:
+        raise HTTPException(400, "Amount must be > 0")
+    ce = CashEntry(shop_id=shop_id, type=body.type, amount=float(body.amount),
+                   category=body.category, note=body.note,
+                   ref_type="manual", created_by=user["id"])
+    await db.cash_entries.insert_one(ce.model_dump())
+    return ce
+
+
+@api.delete("/cash-drawer/{eid}")
+async def cash_delete(eid: str, user=Depends(require_owner), shop_id: str = Depends(get_shop)):
+    entry = await db.cash_entries.find_one({"id": eid, "shop_id": shop_id}, {"_id": 0})
+    if not entry:
+        raise HTTPException(404, "Entry not found")
+    if entry.get("ref_type") in ("bill", "purchase"):
+        raise HTTPException(400, "Cannot delete auto-logged entry. Delete the source bill/purchase instead.")
+    await db.cash_entries.delete_one({"id": eid, "shop_id": shop_id})
+    return {"ok": True}
 
 
 # ---------------- REPORTS ---------------- #

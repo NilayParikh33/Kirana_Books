@@ -1,0 +1,35 @@
+{
+  "summary": "Iteration 4 tested end-to-end: (1) Barcode label PDF generation and (2) Cash Drawer with auto-log on bill/purchase. Backend: 22/22 pytest cases green (labels PDF with/without barcode, auth guard, shop-scope 404, count cap/min, cash CRUD, validation, staff-403 delete, owner delete, auto-log on bill (in/sale) + purchase (out/purchase), auto-log revert on bill delete, credit bill no auto-log, delete auto-log returns 400, shop-scoped cash entries, regression on items/bills/templates/reports). Frontend: /cash-drawer loads with 3 stat cards + date picker + Add button, add cash-in (₹500 opening) and cash-out (₹50 expense) both reflect in totals, entries list shows note+category+time+colored amount+Auto-logged badge on bill/purchase entries with no delete button, print-label-{id} button opens dialog with default 24 + labels-print-submit, sidebar nav-cash-drawer visible with Banknote icon, Gujarati translations present (કેશ ડ્રોઅર/જમા/ઉધાર/કુલ), staff role sees no cash-del-* buttons but can view + add, E2E bill amount_paid=100 auto-logs as +₹100 SALE Bill B-2026-00006 with Auto-logged badge and updates cash-total-in.",
+  "backend_issues": { "critical": [], "minor": [] },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Cash drawer / label print dialogs", "issues": ["Radix DialogContent missing Description/aria-describedby — same pre-existing warning as prior iters. Non-blocking."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_labels_and_cash.py",
+    "/app/test_reports/pytest/iter4_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Add DialogDescription/aria-describedby to Cash Drawer add-entry dialog and Items print-label dialog to silence Radix a11y warning.",
+    "(Optional) Cash-drawer date filter uses `\"$lt\": day + 'T99'` — works because ISO T-hours are numeric [00,23] all < 'T9' lexically, but is fragile. Consider using an explicit end-of-day timestamp or a proper date-range query."
+  ],
+  "critical_code_review_comments": [
+    "generate_labels_pdf caps count with max(1, min(count, 240)) — good. But the API endpoint /items/{id}/labels doesn't validate count is int; FastAPI does that via type hint, so non-int query returns 422. OK.",
+    "cash-drawer date query uses a string-prefix hack (`created_at` >= '2026-08-04' AND < '2026-08-04T99'). Works for ISO-with-T format but breaks if any created_at is ever stored in a different format. Fine for now.",
+    "delete_bill removes auto-logged cash entries with `delete_many({ref_type:'bill', ref_id:bid})` — good. However, delete_purchase endpoint doesn't exist yet; if it's added later, remember to mirror the cash-entry revert there too.",
+    "CashEntry.ref_id defaults to '' (empty string) for manual entries but the auto-log path sets it to bill.id. delete auto-log check uses ref_type in ('bill','purchase'), so ref_id emptiness on manual entries is fine.",
+    "Frontend CashDrawer initial state is {total_in:0,total_out:0,net:0,entries:[]} then load()s on mount — brief flash of zeros before API responds. Consider a loading skeleton, non-blocking.",
+    "auto-log for bill uses `amount_paid > 0` even for partial payments — correct; auto-log carries only the paid portion as cash-in. Refunds/edit-bill flow (currently not supported) would need cash reversal logic too."
+  ],
+  "updated_files": ["/app/backend/tests/test_labels_and_cash.py"],
+  "success_rate": {"backend": "100% (22/22)", "frontend": "100% for tested flows"},
+  "test_credentials": "Owner: owner@kirana.local/owner123; Staff: staff@kirana.local/staff123",
+  "seed_data_creation": "Tests self-cleanup: TEST_Iter4Shop, TEST_Iter4CashShop, TEST_open/TEST_ownerdel/TEST_staffdel/TEST_shopA manual cash entries, TEST_AutoLog / TEST_Credit / TEST_E2E_UI bills, TEST_Sup purchases. Backend pytest cleans up entries/bills it creates. A few TEST_-prefixed UI-created entries (TEST_Opening float UI, TEST_Tea UI, TEST_staff_add) remain in the today's cash-drawer for owner — visible in screenshots but harmless.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "New endpoints (iter 4): GET /api/items/{id}/labels?count=N (PDF, capped 1..240, shop-scoped, auth required), GET/POST/DELETE /api/cash-drawer (list scoped by ?date=YYYY-MM-DD, add validates amount>0, owner-only delete, refuses to delete ref_type in ('bill','purchase')). Auto-log side-effects: POST /api/bills with amount_paid>0 inserts a cash_entries doc {type:'in', category:'sale', ref_type:'bill', ref_id:<bill_id>}; DELETE /api/bills/{id} removes it. POST /api/purchases with amount_paid>0 inserts {type:'out', category:'purchase', ref_type:'purchase'}. Frontend testids: cash-total-in, cash-total-out, cash-net, cash-date, cash-add-btn, cash-type-in/out, cash-amount, cash-category (native <select>, use page.select_option), cash-note, cash-save, cash-entry-{id}, cash-del-{id}, cash-del-confirm, print-label-{id}, labels-count, labels-print-submit, nav-cash-drawer. i18n keys: cash_drawer, todays_cash, cash_in, cash_out, net_cash, add_entry, entry_amount/category/note, cat_{sale,purchase,expense,opening,adjustment,other}, auto_logged.",
+  "rca of the issue": "N/A — all tests green."
+}

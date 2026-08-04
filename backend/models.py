@@ -270,3 +270,24 @@ class VoiceParseResult(BaseModel):
     transcript: str
     language_detected: Optional[str] = None
     lines: List[VoiceLine] = []
+
+
+class CashEntry(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=new_id)
+    shop_id: str = ""
+    type: Literal["in", "out"] = "in"
+    amount: float
+    category: Literal["sale", "purchase", "expense", "opening", "adjustment", "other"] = "other"
+    note: str = ""
+    ref_type: str = ""  # "bill" | "purchase" | "manual"
+    ref_id: str = ""
+    created_by: str = ""
+    created_at: str = Field(default_factory=now_iso)
+
+
+class CashEntryInput(BaseModel):
+    type: Literal["in", "out"]
+    amount: float
+    category: Literal["sale", "purchase", "expense", "opening", "adjustment", "other"] = "other"
+    note: str = ""

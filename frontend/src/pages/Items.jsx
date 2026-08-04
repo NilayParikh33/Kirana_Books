@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { useApp } from "@/context/AppContext";
-import api from "@/api";
+import api, { API } from "@/api";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Plus, Search, Trash2, Edit3, ScanLine } from "lucide-react";
+import { Plus, Search, Trash2, Edit3, ScanLine, Printer } from "lucide-react";
 import { toast } from "sonner";
 import BarcodeScanner from "@/components/BarcodeScanner";
 
@@ -24,6 +24,8 @@ export default function Items() {
   const [editId, setEditId] = useState(null);
   const [delId, setDelId] = useState(null);
   const [scanOpen, setScanOpen] = useState(false);
+  const [labelId, setLabelId] = useState(null);
+  const [labelCount, setLabelCount] = useState(24);
 
   const load = () => api.get("/items", { params: q ? { q } : {} }).then((r) => setItems(r.data));
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [q]);
@@ -45,6 +47,23 @@ export default function Items() {
 
   const openEdit = (it) => { setForm({ ...it }); setEditId(it.id); setOpen(true); };
   const openNew = () => { setForm(empty); setEditId(null); setOpen(true); };
+
+  const printLabels = async () => {
+    if (!labelId) return;
+    const token = localStorage.getItem("token");
+    try {
+      const res = await fetch(`${API}/items/${labelId}/labels?count=${labelCount}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error("Failed");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const w = window.open(url, "_blank");
+      // Best-effort auto print prompt
+      setTimeout(() => { try { w?.print(); } catch (e) {} }, 800);
+      setLabelId(null);
+    } catch (err) { toast.error("Print failed"); }
+  };
 
   return (
     <div className="space-y-6">
@@ -70,6 +89,7 @@ export default function Items() {
                 <div className="font-gujarati text-sm text-stone-600 truncate">{it.name_gu}</div>
               </div>
               <div className="flex gap-1">
+                <button onClick={() => setLabelId(it.id)} data-testid={`print-label-${it.id}`} className="h-9 w-9 rounded-lg bg-stone-100 grid place-items-center text-stone-700" title={t("print_labels")}><Printer className="w-4 h-4" /></button>
                 <button onClick={() => openEdit(it)} data-testid={`edit-item-${it.id}`} className="h-9 w-9 rounded-lg bg-stone-100 grid place-items-center text-stone-700"><Edit3 className="w-4 h-4" /></button>
                 {isOwner && <button onClick={() => setDelId(it.id)} data-testid={`del-item-${it.id}`} className="h-9 w-9 rounded-lg bg-red-50 grid place-items-center text-red-600"><Trash2 className="w-4 h-4" /></button>}
               </div>
@@ -137,6 +157,22 @@ export default function Items() {
       </AlertDialog>
 
       <BarcodeScanner open={scanOpen} onOpenChange={setScanOpen} onDetected={(code) => setForm({ ...form, barcode: code })} />
+
+      <Dialog open={!!labelId} onOpenChange={(o) => !o && setLabelId(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>{t("print_labels")}</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <label className="block text-xs font-bold uppercase tracking-widest text-stone-500">{t("labels_count")}</label>
+            <Input type="number" min={1} max={240} value={labelCount} onChange={(e) => setLabelCount(parseInt(e.target.value) || 1)} data-testid="labels-count" className="h-14 text-2xl font-mono text-center rounded-lg" />
+            <div className="flex gap-2 justify-end">
+              <Button variant="ghost" onClick={() => setLabelId(null)}>{t("cancel")}</Button>
+              <Button onClick={printLabels} data-testid="labels-print-submit" className="bg-[#B45309] hover:bg-[#92400E] text-white">
+                <Printer className="w-4 h-4 mr-2" /> {t("print")}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

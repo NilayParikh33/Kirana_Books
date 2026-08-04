@@ -15,6 +15,7 @@ import { Customers, Suppliers } from "@/pages/CustSup";
 import { Purchases } from "@/pages/Purchases";
 import { Reports, Settings } from "@/pages/Reports";
 import Templates from "@/pages/Templates";
+import CashDrawer from "@/pages/CashDrawer";
 
 function Protected({ children }) {
   const { user, loading } = useApp();
@@ -41,6 +42,7 @@ function App() {
           <Route path="/customers" element={<Protected><Customers /></Protected>} />
           <Route path="/suppliers" element={<Protected><Suppliers /></Protected>} />
           <Route path="/purchases" element={<Protected><Purchases /></Protected>} />
+          <Route path="/cash-drawer" element={<Protected><CashDrawer /></Protected>} />
           <Route path="/reports" element={<Protected><Reports /></Protected>} />
           <Route path="/settings" element={<Protected><Settings /></Protected>} />
         </Routes>
