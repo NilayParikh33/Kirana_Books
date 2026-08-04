@@ -1,22 +1,27 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useApp } from "@/context/AppContext";
 import api from "@/api";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, Save } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Plus, Trash2, Save, ScanLine, LayoutTemplate, Bookmark } from "lucide-react";
 import { toast } from "sonner";
 import { guToLatin } from "@/i18n";
+import BarcodeScanner from "@/components/BarcodeScanner";
 
 const UNITS = ["kg", "gm", "L", "ml", "pcs", "pack", "dozen", "bag", "box", "bundle"];
 
 export default function NewBill({ prefilledLines = null, prefilledCustomer = "" }) {
   const { t, user, lang } = useApp();
   const nav = useNavigate();
+  const [sp] = useSearchParams();
+  const templateId = sp.get("template");
   const isOwner = user?.role === "owner";
   const [items, setItems] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [templates, setTemplates] = useState([]);
   const [customerName, setCustomerName] = useState(prefilledCustomer);
   const [customerId, setCustomerId] = useState(null);
   const [lines, setLines] = useState(prefilledLines || [{ name_en: "", name_gu: "", unit: "pcs", quantity: 1, rate: 0, total: 0, item_id: null }]);
@@ -24,6 +29,39 @@ export default function NewBill({ prefilledLines = null, prefilledCustomer = "" 
   const [paid, setPaid] = useState(0);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
+  const [tplPickerOpen, setTplPickerOpen] = useState(false);
+  const [tplSaveOpen, setTplSaveOpen] = useState(false);
+  const [tplName, setTplName] = useState("");
+
+  useEffect(() => {
+    api.get("/items").then((r) => setItems(r.data));
+    api.get("/customers").then((r) => setCustomers(r.data));
+    api.get("/templates").then((r) => setTemplates(r.data));
+  }, []);
+
+  // Load template from URL param
+  useEffect(() => {
+    if (!templateId) return;
+    api.get(`/templates/${templateId}`).then((r) => {
+      applyTemplate(r.data);
+    }).catch(() => {});
+    // eslint-disable-next-line
+  }, [templateId, items]);
+
+  const applyTemplate = (tp) => {
+    if (!tp) return;
+    if (tp.customer_name) setCustomerName(tp.customer_name);
+    if (tp.customer_id) setCustomerId(tp.customer_id);
+    if (tp.notes) setNotes(tp.notes);
+    setLines(tp.lines.map((l) => {
+      const it = l.item_id ? items.find((x) => x.id === l.item_id) : null;
+      const rate = l.rate > 0 ? l.rate : (it ? it.selling_price : 0);
+      return { ...l, rate, total: (l.quantity || 0) * rate };
+    }));
+    toast.success(`Template: ${tp.name}`);
+    setTplPickerOpen(false);
+  };
 
   useEffect(() => {
     api.get("/items").then((r) => setItems(r.data));
@@ -42,6 +80,48 @@ export default function NewBill({ prefilledLines = null, prefilledCustomer = "" 
 
   const addLine = () => setLines([...lines, { name_en: "", name_gu: "", unit: "pcs", quantity: 1, rate: 0, total: 0, item_id: null }]);
   const delLine = (i) => setLines(lines.filter((_, idx) => idx !== i));
+
+  const addByBarcode = async (code) => {
+    try {
+      const r = await api.get(`/items/by-barcode/${encodeURIComponent(code)}`);
+      const it = r.data;
+      // If a line already has this item, increment; else add new line
+      const existingIdx = lines.findIndex((l) => l.item_id === it.id);
+      if (existingIdx >= 0) {
+        setLine(existingIdx, { quantity: (lines[existingIdx].quantity || 0) + 1 });
+      } else {
+        // Replace last empty line, else append
+        const emptyIdx = lines.findIndex((l) => !l.name_en && !l.item_id);
+        const newLine = { item_id: it.id, name_en: it.name_en, name_gu: it.name_gu, unit: it.unit, quantity: 1, rate: it.selling_price, total: it.selling_price };
+        if (emptyIdx >= 0) setLines(lines.map((l, idx) => idx === emptyIdx ? newLine : l));
+        else setLines([...lines, newLine]);
+      }
+      toast.success(`${it.name_en} added`);
+    } catch (err) {
+      toast.error(t("barcode_not_found"));
+    }
+  };
+
+  const saveAsTemplate = async () => {
+    if (!tplName.trim()) return toast.error("Name required");
+    const validLines = lines.filter((l) => l.name_en && l.quantity > 0);
+    if (validLines.length === 0) return toast.error("Add at least one line");
+    try {
+      await api.post("/templates", {
+        name: tplName.trim(),
+        customer_id: customerId,
+        customer_name: customerName,
+        notes,
+        lines: validLines.map((l) => ({
+          item_id: l.item_id, name_en: l.name_en, name_gu: l.name_gu,
+          unit: l.unit, quantity: l.quantity, rate: l.rate,
+        })),
+      });
+      toast.success(t("template_saved"));
+      setTplSaveOpen(false); setTplName("");
+      api.get("/templates").then((r) => setTemplates(r.data));
+    } catch (err) { toast.error(err?.response?.data?.detail || "Failed"); }
+  };
 
   const subtotal = useMemo(() => lines.reduce((s, l) => s + (l.total || 0), 0), [lines]);
   const total = Math.max(0, subtotal - (discount || 0));
@@ -68,7 +148,23 @@ export default function NewBill({ prefilledLines = null, prefilledCustomer = "" 
 
   return (
     <div className="space-y-4 pb-24">
-      <h1 className="font-heading text-3xl font-bold text-stone-900">{t("new_bill")}</h1>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <h1 className="font-heading text-3xl font-bold text-stone-900">{t("new_bill")}</h1>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setScanOpen(true)} data-testid="bill-scan-btn"
+                  className="h-11 rounded-xl border-stone-300 font-medium">
+            <ScanLine className="w-4 h-4 mr-2" /> {t("scan_barcode")}
+          </Button>
+          <Button variant="outline" onClick={() => setTplPickerOpen(true)} data-testid="bill-use-template-btn"
+                  className="h-11 rounded-xl border-stone-300 font-medium">
+            <LayoutTemplate className="w-4 h-4 mr-2" /> {t("use_template")}
+          </Button>
+          <Button variant="outline" onClick={() => setTplSaveOpen(true)} data-testid="bill-save-template-btn"
+                  className="h-11 rounded-xl border-stone-300 font-medium">
+            <Bookmark className="w-4 h-4 mr-2" /> {t("save_as_template")}
+          </Button>
+        </div>
+      </div>
 
       <Card className="p-4 rounded-2xl space-y-3">
         <div className="text-xs font-bold uppercase tracking-widest text-stone-500">{t("customer")}</div>
@@ -137,6 +233,35 @@ export default function NewBill({ prefilledLines = null, prefilledCustomer = "" 
           </Button>
         </div>
       </div>
+
+      <BarcodeScanner open={scanOpen} onOpenChange={setScanOpen} onDetected={addByBarcode} />
+
+      <Dialog open={tplPickerOpen} onOpenChange={setTplPickerOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>{t("pick_template")}</DialogTitle></DialogHeader>
+          {templates.length === 0 && <div className="text-sm text-stone-500 py-6 text-center" data-testid="picker-empty">{t("no_templates")}</div>}
+          <div className="space-y-2 max-h-96 overflow-y-auto">
+            {templates.map((tp) => (
+              <button key={tp.id} onClick={() => applyTemplate(tp)} data-testid={`picker-tpl-${tp.id}`}
+                      className="w-full text-left p-3 rounded-lg border border-stone-200 hover:bg-stone-50 transition-colors">
+                <div className="font-heading font-semibold">{tp.name}</div>
+                <div className="text-xs text-stone-500">{tp.lines.length} lines · {tp.customer_name || "—"}</div>
+              </button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={tplSaveOpen} onOpenChange={setTplSaveOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>{t("save_as_template")}</DialogTitle></DialogHeader>
+          <Input value={tplName} onChange={(e) => setTplName(e.target.value)} placeholder={t("template_name")} data-testid="tpl-save-name" className="h-12 rounded-lg" />
+          <div className="flex gap-2 justify-end">
+            <Button variant="ghost" onClick={() => setTplSaveOpen(false)}>{t("cancel")}</Button>
+            <Button onClick={saveAsTemplate} data-testid="tpl-save-submit" className="bg-[#B45309] hover:bg-[#92400E] text-white">{t("save")}</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

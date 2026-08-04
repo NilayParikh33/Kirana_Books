@@ -6,12 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Plus, Search, Trash2, Edit3 } from "lucide-react";
+import { Plus, Search, Trash2, Edit3, ScanLine } from "lucide-react";
 import { toast } from "sonner";
+import BarcodeScanner from "@/components/BarcodeScanner";
 
 const UNITS = ["kg", "gm", "L", "ml", "pcs", "pack", "dozen", "bag", "box", "bundle"];
 
-const empty = { name_en: "", name_gu: "", unit: "pcs", cost_price: 0, selling_price: 0, stock: 0 };
+const empty = { name_en: "", name_gu: "", unit: "pcs", cost_price: 0, selling_price: 0, stock: 0, barcode: "" };
 
 export default function Items() {
   const { t, user } = useApp();
@@ -22,6 +23,7 @@ export default function Items() {
   const [form, setForm] = useState(empty);
   const [editId, setEditId] = useState(null);
   const [delId, setDelId] = useState(null);
+  const [scanOpen, setScanOpen] = useState(false);
 
   const load = () => api.get("/items", { params: q ? { q } : {} }).then((r) => setItems(r.data));
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [q]);
@@ -106,6 +108,13 @@ export default function Items() {
               {isOwner && <Input type="number" placeholder={t("cost_price")} value={form.cost_price} onChange={(e) => setForm({ ...form, cost_price: parseFloat(e.target.value) || 0 })} data-testid="item-cost" className="h-12 rounded-lg" />}
               <Input type="number" placeholder={t("selling_price")} value={form.selling_price} onChange={(e) => setForm({ ...form, selling_price: parseFloat(e.target.value) || 0 })} data-testid="item-price" className="h-12 rounded-lg" />
             </div>
+            <div className="flex gap-2">
+              <Input placeholder={t("barcode")} value={form.barcode} onChange={(e) => setForm({ ...form, barcode: e.target.value })} data-testid="item-barcode" className="h-12 rounded-lg font-mono" />
+              <button type="button" onClick={() => setScanOpen(true)} data-testid="item-scan-btn"
+                      className="h-12 w-12 rounded-lg bg-stone-100 grid place-items-center text-stone-700 shrink-0">
+                <ScanLine className="w-5 h-5" />
+              </button>
+            </div>
           </div>
           <div className="flex gap-2 justify-end">
             <Button variant="ghost" onClick={() => setOpen(false)} data-testid="item-cancel">{t("cancel")}</Button>
@@ -126,6 +135,8 @@ export default function Items() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <BarcodeScanner open={scanOpen} onOpenChange={setScanOpen} onDetected={(code) => setForm({ ...form, barcode: code })} />
     </div>
   );
 }

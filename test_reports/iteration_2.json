@@ -1,0 +1,41 @@
+{
+  "summary": "Enhancement phase tested: barcode lookup, bulk-order templates, WhatsApp share, service worker + offline banner. Backend: 38/39 tests passed (37 new + 1 regression from prior credit-status test; 1 minor failure re: legacy items missing barcode field). Frontend: all 8 UI flows in the request verified end-to-end via Playwright — Templates page renders, NewBill has all 3 new buttons, template save+use round-trip works, template auto-load via ?template= works, Items dialog has barcode input + scan button and persists barcode via API, PhotoToBill p2b-save-template dialog creates template (toast confirmed; API verify hit SW cache), Bills view has bg-[#25D366] WhatsApp button, nav-templates present, /service-worker.js served with 200 + application/javascript, offline-banner appears when 'offline' event dispatched.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/items", "issue": "Legacy items already in DB (e.g. Jaggery, Turmeric — items whose seed barcode is empty) are returned without a 'barcode' key at all. The Pydantic Item model has barcode='' default, but list_items streams raw Mongo docs, and the seed backfill only $sets barcode when a non-empty seed barcode exists. Frontend reading item.barcode will get undefined for those items. Suggest: in seed_if_empty, also $set barcode='' for all items missing the field; or normalize in list_items via `_strip_cost` to inject barcode default. Only cosmetic — frontend renders it as an empty string via controlled Input, so no visible UI bug found."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "PhotoToBill / NewBill catalog dropdowns", "issues": ["Persistent React hydration warning: '<span> cannot be child of <option>' — caused by Emergent ve-dynamic wrapper injecting <span> inside <option>. Documented in iter 1. Harmless."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_new_features.py",
+    "/app/backend/tests/test_kirana_backend.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Fix seed backfill to also ensure 'barcode' field exists on all items (even as empty string) — see backend minor issue above."
+  ],
+  "critical_code_review_comments": [
+    "server.py create_bill still has dead `status = body.status` on line 261 before overwrite (same as iter 1).",
+    "NewBill.jsx has duplicate useEffect that re-fetches /items and /customers (lines 37-41 and 66-69) — harmless but wasteful.",
+    "Templates DELETE endpoint has no ownership/existence check — it silently returns {ok:true} even for non-existent ids or ids created by another user. Per spec both roles can delete, so this is intentional, but returning 404 for missing ids would be cleaner.",
+    "Service worker caches /api/templates (stale-while-revalidate). This can mask fresh POSTs in tests / cause 'created template not appearing until network revalidate returns'. Consider cache-busting on POST or excluding /api/templates from SW cache.",
+    "list_items returns raw mongo dicts, so any newly-added optional model field will be missing on legacy docs (barcode issue). Consider normalizing through Item(**doc).model_dump() or a migration."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_new_features.py (new)"
+  ],
+  "success_rate": {"backend": "97.4% (38/39)", "frontend": "100% for tested flows"},
+  "test_credentials": "Owner: owner@kirana.local/owner123; Staff: staff@kirana.local/staff123 (from seed.py)",
+  "seed_data_creation": "Created via UI/API during testing: TEST_FE_Template, TEST_P2B_Template (templates), TEST_FE_BC_Item (item with barcode TEST-FE-BC-42), TEST_Weekly Bulk (deleted). A few TEST_ items may remain — harmless.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "New endpoints: GET /api/items/by-barcode/{code}, GET/POST/DELETE /api/templates, GET /api/templates/{id}. New testids: nav-templates, empty-templates, tpl-card-*, tpl-use-*, tpl-del-*, bill-scan-btn, bill-use-template-btn, bill-save-template-btn, tpl-save-name, tpl-save-submit, picker-tpl-*, picker-empty, item-barcode, item-scan-btn, p2b-save-template, p2b-tpl-name, p2b-tpl-submit, bill-whatsapp (bg-[#25D366]), offline-banner. Service worker /service-worker.js is served and caches /api/(items|bills|customers|suppliers|templates|reports/summary) — this can serve stale reads immediately after writes in tests; add cache-bust header or wait for revalidate. For playwright offline: page.context().set_offline(True) alone did not flip navigator.onLine reliably in this preview env — dispatching window 'offline' event works.",
+  "rca of the issue": "GET /api/items missing 'barcode' key for legacy items: root cause is that list_items returns raw Mongo docs (find(...).to_list) instead of parsing through the Pydantic Item model. Legacy items were seeded before the barcode field existed, and seed_if_empty's backfill only updates items whose seed_barcode is truthy — items with empty seed barcode never get the key set. Mitigation: (a) change seed backfill to unconditionally $set barcode='' on any item missing the field, OR (b) normalize response with Item(**doc, barcode=doc.get('barcode',''))."
+}

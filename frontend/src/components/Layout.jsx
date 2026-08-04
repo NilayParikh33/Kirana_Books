@@ -1,18 +1,26 @@
 import React from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useApp } from "@/context/AppContext";
-import { LayoutDashboard, Package, Receipt, Camera, ShoppingBag, Users, Truck, BarChart3, Settings, LogOut } from "lucide-react";
+import { LayoutDashboard, Package, Receipt, Camera, ShoppingBag, Users, Truck, BarChart3, Settings, LogOut, LayoutTemplate, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export default function Layout({ children }) {
   const { t, lang, setLang, user, logout } = useApp();
   const nav = useNavigate();
+  const [online, setOnline] = React.useState(typeof navigator !== "undefined" ? navigator.onLine : true);
+  React.useEffect(() => {
+    const onUp = () => setOnline(true), onDown = () => setOnline(false);
+    window.addEventListener("online", onUp);
+    window.addEventListener("offline", onDown);
+    return () => { window.removeEventListener("online", onUp); window.removeEventListener("offline", onDown); };
+  }, []);
 
   const navItems = [
     { to: "/", icon: LayoutDashboard, label: t("dashboard"), testid: "nav-dashboard" },
     { to: "/items", icon: Package, label: t("items"), testid: "nav-items" },
     { to: "/bills", icon: Receipt, label: t("bills"), testid: "nav-bills" },
     { to: "/photo-to-bill", icon: Camera, label: t("photo_bill"), testid: "nav-photo-bill" },
+    { to: "/templates", icon: LayoutTemplate, label: t("templates"), testid: "nav-templates" },
     { to: "/purchases", icon: ShoppingBag, label: t("purchases"), testid: "nav-purchases" },
     { to: "/customers", icon: Users, label: t("customers"), testid: "nav-customers" },
     { to: "/suppliers", icon: Truck, label: t("suppliers"), testid: "nav-suppliers" },
@@ -89,6 +97,11 @@ export default function Layout({ children }) {
         </aside>
 
         <main className="flex-1 min-w-0 p-4 md:p-6 pb-28 md:pb-10">
+          {!online && (
+            <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm flex items-center gap-2" data-testid="offline-banner">
+              <WifiOff className="w-4 h-4" /> {t("offline_now")}
+            </div>
+          )}
           {children}
         </main>
       </div>

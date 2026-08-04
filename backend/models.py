@@ -56,6 +56,7 @@ class Item(BaseModel):
     cost_price: float = 0.0
     selling_price: float = 0.0
     stock: float = 0.0
+    barcode: str = ""
     created_at: str = Field(default_factory=now_iso)
 
 
@@ -66,6 +67,36 @@ class ItemInput(BaseModel):
     cost_price: float = 0.0
     selling_price: float = 0.0
     stock: float = 0.0
+    barcode: str = ""
+
+
+class TemplateLine(BaseModel):
+    item_id: Optional[str] = None
+    name_en: str
+    name_gu: str = ""
+    unit: str = "pcs"
+    quantity: float
+    rate: float = 0.0
+
+
+class BillTemplate(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=new_id)
+    name: str
+    customer_id: Optional[str] = None
+    customer_name: str = ""
+    lines: List[TemplateLine] = []
+    notes: str = ""
+    created_by: str = ""
+    created_at: str = Field(default_factory=now_iso)
+
+
+class TemplateInput(BaseModel):
+    name: str
+    customer_id: Optional[str] = None
+    customer_name: str = ""
+    lines: List[TemplateLine]
+    notes: str = ""
 
 
 class Customer(BaseModel):

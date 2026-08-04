@@ -14,6 +14,7 @@ import PhotoToBill from "@/pages/PhotoToBill";
 import { Customers, Suppliers } from "@/pages/CustSup";
 import { Purchases } from "@/pages/Purchases";
 import { Reports, Settings } from "@/pages/Reports";
+import Templates from "@/pages/Templates";
 
 function Protected({ children }) {
   const { user, loading } = useApp();
@@ -36,6 +37,7 @@ function App() {
           <Route path="/bills/new" element={<Protected><NewBill /></Protected>} />
           <Route path="/bills/:id" element={<Protected><BillView /></Protected>} />
           <Route path="/photo-to-bill" element={<Protected><PhotoToBill /></Protected>} />
+          <Route path="/templates" element={<Protected><Templates /></Protected>} />
           <Route path="/customers" element={<Protected><Customers /></Protected>} />
           <Route path="/suppliers" element={<Protected><Suppliers /></Protected>} />
           <Route path="/purchases" element={<Protected><Purchases /></Protected>} />

@@ -30,6 +30,7 @@ from models import (
     User, UserPublic, RegisterInput, LoginInput,
     Item, ItemInput, Customer, CustomerInput, Supplier, SupplierInput,
     Bill, BillInput, BillLine, Purchase, PurchaseInput, PurchaseLine,
+    BillTemplate, TemplateInput,
     PhotoReadResult, now_iso,
 )
 from auth import hash_password, verify_password, make_token, get_current_user, require_owner
@@ -133,6 +134,46 @@ async def update_item(item_id: str, body: ItemInput, user=Depends(get_current_us
 @api.delete("/items/{item_id}")
 async def delete_item(item_id: str, user=Depends(require_owner)):
     await db.items.delete_one({"id": item_id})
+    return {"ok": True}
+
+
+@api.get("/items/by-barcode/{code}")
+async def item_by_barcode(code: str, user=Depends(get_current_user)):
+    it = await db.items.find_one({"barcode": code}, {"_id": 0})
+    if not it:
+        raise HTTPException(404, "No item with this barcode")
+    return _strip_cost(it, user)
+
+
+# ---------------- TEMPLATES ---------------- #
+
+@api.get("/templates")
+async def list_templates(user=Depends(get_current_user)):
+    return await db.templates.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
+
+
+@api.get("/templates/{tid}")
+async def get_template(tid: str, user=Depends(get_current_user)):
+    tmpl = await db.templates.find_one({"id": tid}, {"_id": 0})
+    if not tmpl:
+        raise HTTPException(404, "Template not found")
+    return tmpl
+
+
+@api.post("/templates", response_model=BillTemplate)
+async def create_template(body: TemplateInput, user=Depends(get_current_user)):
+    if not body.name.strip():
+        raise HTTPException(400, "Template name required")
+    if not body.lines:
+        raise HTTPException(400, "Template has no lines")
+    tmpl = BillTemplate(**body.model_dump(), created_by=user["id"])
+    await db.templates.insert_one(tmpl.model_dump())
+    return tmpl
+
+
+@api.delete("/templates/{tid}")
+async def delete_template(tid: str, user=Depends(get_current_user)):
+    await db.templates.delete_one({"id": tid})
     return {"ok": True}
 
 

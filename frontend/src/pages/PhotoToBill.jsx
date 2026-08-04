@@ -5,9 +5,10 @@ import api from "@/api";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Upload, Camera, AlertTriangle, XCircle, Trash2, Plus, Sparkles, Save } from "lucide-react";
+import { Upload, Camera, AlertTriangle, XCircle, Trash2, Plus, Sparkles, Save, Bookmark } from "lucide-react";
 import { toast } from "sonner";
 import { guToLatin } from "@/i18n";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const UNITS = ["kg", "gm", "L", "ml", "pcs", "pack", "dozen", "bag", "box", "bundle"];
 
@@ -22,6 +23,8 @@ export default function PhotoToBill() {
   const [items, setItems] = useState([]);
   const [customerName, setCustomerName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tplOpen, setTplOpen] = useState(false);
+  const [tplName, setTplName] = useState("");
 
   React.useEffect(() => { api.get("/items").then((r) => setItems(r.data)); }, []);
 
@@ -83,6 +86,28 @@ export default function PhotoToBill() {
   };
 
   const total = active.reduce((s, r) => s + (Number(r.quantity) || 0) * (Number(r.rate) || 0), 0);
+
+  const saveAsTemplate = async () => {
+    if (!tplName.trim()) return toast.error("Name required");
+    const validLines = active.filter((r) => (r.name_en || r.name_gu) && r.quantity > 0);
+    if (validLines.length === 0) return toast.error("No valid lines");
+    try {
+      await api.post("/templates", {
+        name: tplName.trim(),
+        customer_name: customerName,
+        lines: validLines.map((r) => ({
+          item_id: r.matched_item_id || null,
+          name_en: r.name_en || r.name_gu,
+          name_gu: r.name_gu || "",
+          unit: r.unit || "pcs",
+          quantity: Number(r.quantity),
+          rate: Number(r.rate) || 0,
+        })),
+      });
+      toast.success(t("template_saved"));
+      setTplOpen(false); setTplName("");
+    } catch (err) { toast.error(err?.response?.data?.detail || "Failed"); }
+  };
 
   return (
     <div className="space-y-5 pb-24">
@@ -221,13 +246,30 @@ export default function PhotoToBill() {
                   </div>
                 )}
               </div>
-              <Button onClick={createBill} disabled={busy || active.length === 0 || incomplete.length > 0 || stillFlagged.length > 0}
-                      data-testid="p2b-create-bill"
-                      className="h-14 px-5 rounded-xl bg-[#166534] hover:bg-[#14532D] disabled:bg-stone-300 text-white font-semibold">
-                <Save className="w-4 h-4 mr-2" /> {t("create_bill")}
-              </Button>
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={() => setTplOpen(true)} data-testid="p2b-save-template"
+                        className="h-14 rounded-xl border-stone-300 font-medium" title={t("save_as_template")}>
+                  <Bookmark className="w-4 h-4" />
+                </Button>
+                <Button onClick={createBill} disabled={busy || active.length === 0 || incomplete.length > 0 || stillFlagged.length > 0}
+                        data-testid="p2b-create-bill"
+                        className="h-14 px-5 rounded-xl bg-[#166534] hover:bg-[#14532D] disabled:bg-stone-300 text-white font-semibold">
+                  <Save className="w-4 h-4 mr-2" /> {t("create_bill")}
+                </Button>
+              </div>
             </div>
           </div>
+
+          <Dialog open={tplOpen} onOpenChange={setTplOpen}>
+            <DialogContent className="max-w-md">
+              <DialogHeader><DialogTitle>{t("save_as_template")}</DialogTitle></DialogHeader>
+              <Input value={tplName} onChange={(e) => setTplName(e.target.value)} placeholder={t("template_name")} data-testid="p2b-tpl-name" className="h-12 rounded-lg" />
+              <div className="flex gap-2 justify-end">
+                <Button variant="ghost" onClick={() => setTplOpen(false)}>{t("cancel")}</Button>
+                <Button onClick={saveAsTemplate} data-testid="p2b-tpl-submit" className="bg-[#B45309] hover:bg-[#92400E] text-white">{t("save")}</Button>
+              </div>
+            </DialogContent>
+          </Dialog>
         </>
       )}
     </div>
