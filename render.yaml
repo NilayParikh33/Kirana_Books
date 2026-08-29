@@ -1,0 +1,26 @@
+# Render Blueprint — connect this GitHub repo in the Render dashboard, then add the custom domain.
+# https://dashboard.render.com
+#
+# Secrets (set in the dashboard, never commit): MONGO_URL, JWT_SECRET, EMERGENT_LLM_KEY
+
+services:
+  - type: web
+    name: kirana-books
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    region: singapore
+    healthCheckPath: /api/
+    envVars:
+      - key: CORS_ORIGINS
+        value: https://bhartiyamasalacentre.com,https://www.bhartiyamasalacentre.com
+      - key: DB_NAME
+        value: kirana
+      - key: FRONTEND_BUILD_DIR
+        value: /app/frontend/build
+      - key: MONGO_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: EMERGENT_LLM_KEY
+        sync: false

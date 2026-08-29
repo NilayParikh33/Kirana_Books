@@ -1,6 +1,6 @@
 """Main FastAPI application for the Kirana bilingual billing app."""
 from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Response, Query
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, FileResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -964,13 +964,46 @@ async def root():
 
 app.include_router(api)
 
+_cors = [
+    o.strip()
+    for o in os.environ.get(
+        "CORS_ORIGINS",
+        "https://bhartiyamasalacentre.com,https://www.bhartiyamasalacentre.com",
+    ).split(",")
+    if o.strip()
+]
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
-    allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
+    allow_origins=_cors,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+_frontend_dir = Path(
+    os.environ.get("FRONTEND_BUILD_DIR", str(ROOT_DIR.parent / "frontend" / "build"))
+)
+
+
+def _mount_spa():
+    if not (_frontend_dir / "index.html").is_file():
+        logger.warning("No frontend build at %s — API only", _frontend_dir)
+        return
+
+    @app.get("/{full_path:path}")
+    async def serve_spa(full_path: str):
+        root = _frontend_dir.resolve()
+        candidate = (root / full_path).resolve()
+        try:
+            candidate.relative_to(root)
+        except ValueError:
+            return FileResponse(root / "index.html")
+        if candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(root / "index.html")
+
+
+_mount_spa()
 
 
 @app.on_event("startup")
