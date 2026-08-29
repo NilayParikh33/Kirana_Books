@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useApp } from "@/context/AppContext";
 import api from "@/api";
@@ -11,8 +11,8 @@ export default function Templates() {
   const { t, shopBump } = useApp();
   const nav = useNavigate();
   const [list, setList] = useState([]);
-  const load = () => api.get("/templates").then((r) => setList(r.data));
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [shopBump]);
+  const load = useCallback(() => api.get("/templates").then((r) => setList(r.data)), []);
+  useEffect(() => { load(); }, [load, shopBump]);
 
   const runTemplate = (id) => nav(`/bills/new?template=${id}`);
   const del = async (id) => {

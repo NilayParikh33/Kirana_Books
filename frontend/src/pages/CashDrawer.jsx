@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/context/AppContext";
 import api from "@/api";
 import { Card } from "@/components/ui/card";
@@ -27,8 +27,8 @@ export default function CashDrawer() {
   const [note, setNote] = useState("");
   const [delId, setDelId] = useState(null);
 
-  const load = () => api.get("/cash-drawer", { params: { date } }).then((r) => setData(r.data));
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [date]);
+  const load = useCallback(() => api.get("/cash-drawer", { params: { date } }).then((r) => setData(r.data)), [date]);
+  useEffect(() => { load(); }, [load]);
 
   const save = async () => {
     const amt = parseFloat(amount);

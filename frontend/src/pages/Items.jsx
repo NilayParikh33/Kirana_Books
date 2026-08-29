@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/context/AppContext";
 import api, { API } from "@/api";
 import { Card } from "@/components/ui/card";
@@ -28,8 +28,8 @@ export default function Items() {
   const [labelId, setLabelId] = useState(null);
   const [labelCount, setLabelCount] = useState(24);
 
-  const load = () => api.get("/items", { params: q ? { q } : {} }).then((r) => setItems(r.data));
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [q, shopBump]);
+  const load = useCallback(() => api.get("/items", { params: q ? { q } : {} }).then((r) => setItems(r.data)), [q]);
+  useEffect(() => { load(); }, [load, shopBump]);
 
   const save = async () => {
     if (!form.name_en.trim()) return toast.error("Name required");

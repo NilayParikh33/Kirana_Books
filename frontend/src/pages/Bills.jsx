@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useApp } from "@/context/AppContext";
 import api, { API } from "@/api";
@@ -56,11 +56,11 @@ export function BillView() {
   const [refundAmount, setRefundAmount] = useState(0);
   const [busy, setBusy] = useState(false);
 
-  const load = () => {
+  const load = useCallback(() => {
     api.get(`/bills/${id}`).then((r) => setB(r.data));
     api.get(`/bills/${id}/returns`).then((r) => setReturns(r.data));
-  };
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [id]);
+  }, [id]);
+  useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (b?.customer_id) api.get(`/customers`).then((cr) => setCustomer(cr.data.find((c) => c.id === b.customer_id)));
   }, [b]);
