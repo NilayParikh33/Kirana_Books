@@ -13,8 +13,8 @@ jobs:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         run: |
           if [ -z "$HOOK" ]; then
-            echo "::error::Add GitHub secret RENDER_DEPLOY_HOOK (Render → Service → Settings → Deploy Hook)."
-            exit 1
+            echo "RENDER_DEPLOY_HOOK is not set; skipping hook. Render Git auto-deploy from the connected repo is enough."
+            exit 0
           fi
           curl -fsS -X POST "$HOOK"
           echo "Render deploy triggered."
