@@ -11,7 +11,8 @@ COPY frontend/ ./
 ENV CI=false
 ENV GENERATE_SOURCEMAP=false
 ENV REACT_APP_BACKEND_URL=
-RUN npm run build
+# Inline CI=false so Render/host CI=true cannot turn CRA warnings into errors.
+RUN CI=false GENERATE_SOURCEMAP=false npm run build
 
 FROM python:3.11-slim-bookworm
 WORKDIR /app

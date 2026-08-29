@@ -28,13 +28,14 @@ export function Purchases() {
   };
   useEffect(() => { loadLists(); }, []);
 
+  const total = useMemo(() => lines.reduce((s, l) => s + (l.total || 0), 0), [lines]);
+
   if (user?.role !== "owner") {
     return <Card className="p-8 text-center text-stone-500" data-testid="purchase-owner-only">Owner only</Card>;
   }
 
   const setLine = (i, patch) => setLines((prev) => prev.map((l, idx) => idx === i ? { ...l, ...patch, total: (patch.quantity ?? l.quantity) * (patch.cost ?? l.cost) } : l));
   const pickCat = (i, id) => { const it = items.find((x) => x.id === id); if (it) setLine(i, { item_id: it.id, name_en: it.name_en, name_gu: it.name_gu, unit: it.unit, cost: it.cost_price || 0 }); };
-  const total = useMemo(() => lines.reduce((s, l) => s + (l.total || 0), 0), [lines]);
 
   const save = async () => {
     for (const l of lines) if (!l.name_en || !l.quantity || !l.cost) return toast.error(t("incomplete_row"));
