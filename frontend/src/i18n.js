@@ -187,6 +187,13 @@ export const dict = {
     return_count: "Returns",
     top_by_qty: "Top by quantity",
     top_by_amount: "Top by revenue",
+    type_to_search: "Type to search…",
+    searchable_placeholder: "Select…",
+    no_options_found: "No matches",
+    download_pdf: "Download PDF",
+    download_excel: "Download Excel",
+    whatsapp_purchase: "Purchase {no} from {name} for ₹{total}.",
+    whatsapp_attach_hint: "Attach the PDF in WhatsApp after the chat opens",
   },
   gu: {
     app_name: "કિરાણા બુક્સ",
@@ -374,6 +381,13 @@ export const dict = {
     return_count: "રિટર્ન",
     top_by_qty: "જથ્થા પ્રમાણે ટોપ",
     top_by_amount: "આવક પ્રમાણે ટોપ",
+    type_to_search: "શોધવા લખો…",
+    searchable_placeholder: "પસંદ કરો…",
+    no_options_found: "કોઈ મેળ નથી",
+    download_pdf: "PDF ડાઉનલોડ",
+    download_excel: "Excel ડાઉનલોડ",
+    whatsapp_purchase: "ખરીદી {no} {name} પાસેથી ₹{total}.",
+    whatsapp_attach_hint: "ચેટ ખુલે પછી WhatsApp માં PDF જોડો",
   },
 };
 

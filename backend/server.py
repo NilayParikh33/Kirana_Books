@@ -1,5 +1,5 @@
 """Main FastAPI application for the Kirana bilingual billing app."""
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Response
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Response, Query
 from fastapi.responses import StreamingResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
@@ -38,10 +38,11 @@ from models import (
 )
 from auth import hash_password, verify_password, make_token, get_current_user, require_owner
 from photo_reader import read_image_or_pdf, parse_csv_bytes, parse_excel_bytes, parse_docx_bytes
-from pdf_gen import generate_bill_pdf
+from pdf_gen import generate_bill_pdf, generate_purchase_pdf
 from label_gen import generate_labels_pdf
 from report_gen import generate_z_report_pdf, generate_return_pdf
 from seed import seed_if_empty
+from openpyxl import Workbook
 import voice_parser
 import random
 
@@ -468,6 +469,98 @@ async def create_purchase(body: PurchaseInput, user=Depends(require_owner), shop
                        ref_type="purchase", ref_id=p.id, created_by=user["id"])
         await db.cash_entries.insert_one(ce.model_dump())
     return p
+
+
+async def _get_purchase(pid: str, shop_id: str):
+    p = await db.purchases.find_one({"id": pid, "shop_id": shop_id}, {"_id": 0})
+    if not p:
+        raise HTTPException(404, "Purchase not found")
+    return p
+
+
+def _purchases_xlsx(purchases: list) -> bytes:
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Purchases"
+    ws.append(["Date", "Purchase No", "Supplier", "Status", "Item EN", "Item GU", "Qty", "Unit", "Cost", "Line Total", "Purchase Total", "Paid"])
+    for p in purchases:
+        lines = p.get("lines") or []
+        if not lines:
+            ws.append([
+                str(p.get("created_at", ""))[:10], p.get("purchase_no"), p.get("supplier_name"),
+                p.get("status"), "", "", "", "", "", "", p.get("total"), p.get("amount_paid"),
+            ])
+            continue
+        for idx, line in enumerate(lines):
+            ws.append([
+                str(p.get("created_at", ""))[:10] if idx == 0 else "",
+                p.get("purchase_no") if idx == 0 else "",
+                p.get("supplier_name") if idx == 0 else "",
+                p.get("status") if idx == 0 else "",
+                line.get("name_en", ""),
+                line.get("name_gu", ""),
+                line.get("quantity"),
+                line.get("unit"),
+                line.get("cost"),
+                line.get("total"),
+                p.get("total") if idx == 0 else "",
+                p.get("amount_paid") if idx == 0 else "",
+            ])
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+@api.get("/purchases/export.xlsx")
+async def export_purchases_xlsx(
+    from_date: Optional[str] = Query(None, alias="from"),
+    to_date: Optional[str] = Query(None, alias="to"),
+    user=Depends(require_owner),
+    shop_id: str = Depends(get_shop),
+):
+    q = {"shop_id": shop_id}
+    created = {}
+    if from_date:
+        created["$gte"] = from_date
+    if to_date:
+        created["$lte"] = to_date + "T23:59:59"
+    if created:
+        q["created_at"] = created
+    purchases = await db.purchases.find(q, {"_id": 0}).sort("created_at", -1).to_list(2000)
+    data = _purchases_xlsx(purchases)
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="purchases.xlsx"'},
+    )
+
+
+@api.get("/purchases/{pid}")
+async def get_purchase(pid: str, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    return await _get_purchase(pid, shop_id)
+
+
+@api.get("/purchases/{pid}/pdf")
+async def purchase_pdf(pid: str, lang: str = "en", user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    p = await _get_purchase(pid, shop_id)
+    shop = await db.shops.find_one({"id": shop_id}, {"_id": 0})
+    pdf_bytes = generate_purchase_pdf(p, shop_name=(shop or {}).get("name", "Kirana Store"), lang=lang if lang in ("en", "gu") else "en")
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="purchase-{p.get("purchase_no", pid)}.pdf"'},
+    )
+
+
+@api.get("/purchases/{pid}/excel")
+async def purchase_excel(pid: str, user=Depends(get_current_user), shop_id: str = Depends(get_shop)):
+    p = await _get_purchase(pid, shop_id)
+    data = _purchases_xlsx([p])
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="purchase-{p.get("purchase_no", pid)}.xlsx"'},
+    )
 
 
 # ---------------- CASH DRAWER ---------------- #

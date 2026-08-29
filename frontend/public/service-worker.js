@@ -1,6 +1,6 @@
 /* Kirana Books service worker — offline shell + API cache */
-const APP_CACHE = "kirana-app-v1";
-const API_CACHE = "kirana-api-v1";
+const APP_CACHE = "kirana-app-v2";
+const API_CACHE = "kirana-api-v2";
 const APP_SHELL = ["/", "/manifest.json"];
 
 self.addEventListener("install", (ev) => {
@@ -15,23 +15,30 @@ self.addEventListener("activate", (ev) => {
   );
 });
 
+self.addEventListener("message", (ev) => {
+  if (ev.data && ev.data.type === "INVALIDATE_API") {
+    ev.waitUntil(caches.delete(API_CACHE));
+  }
+});
+
 self.addEventListener("fetch", (ev) => {
   const req = ev.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
 
-  // Cache API GETs for offline viewing (stale-while-revalidate)
+  // Network-first API cache so deletes/updates show immediately; cache is offline fallback only
   const isApi = url.pathname.startsWith("/api/") &&
-    /\/api\/(items|bills|customers|suppliers|templates|reports\/summary)$/.test(url.pathname);
+    /\/api\/(items|bills|customers|suppliers|templates|purchases|reports\/summary)$/.test(url.pathname);
   if (isApi) {
     ev.respondWith(
       caches.open(API_CACHE).then(async (cache) => {
-        const cached = await cache.match(req);
-        const network = fetch(req).then((res) => {
+        try {
+          const res = await fetch(req);
           if (res && res.ok) cache.put(req, res.clone());
           return res;
-        }).catch(() => cached);
-        return cached || network;
+        } catch {
+          return (await cache.match(req)) || Response.error();
+        }
       })
     );
     return;

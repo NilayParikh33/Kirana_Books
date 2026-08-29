@@ -9,6 +9,7 @@ import { Upload, Camera, AlertTriangle, XCircle, Trash2, Plus, Sparkles, Save, B
 import { toast } from "sonner";
 import { guToLatin } from "@/i18n";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { SearchableSelect, catalogItemOptions, unitOptions } from "@/components/SearchableSelect";
 
 const UNITS = ["kg", "gm", "L", "ml", "pcs", "pack", "dozen", "bag", "box", "bundle"];
 
@@ -192,20 +193,31 @@ export default function PhotoToBill() {
                     <Input placeholder={t("name_gu")} value={r.name_gu} onChange={(e) => setRow(i, { name_gu: e.target.value })} data-testid={`p2b-gu-${i}`} className="h-11 rounded-lg font-gujarati" disabled={cancelled} />
                   </div>
 
-                  <select value={r.matched_item_id || ""} onChange={(e) => {
-                    const it = items.find((x) => x.id === e.target.value);
-                    if (it) setRow(i, { matched_item_id: it.id, name_en: it.name_en, name_gu: it.name_gu, unit: it.unit, rate: it.selling_price });
-                    else setRow(i, { matched_item_id: null });
-                  }} data-testid={`p2b-catalog-${i}`} disabled={cancelled} className="w-full h-11 rounded-lg border border-stone-300 px-3 text-sm mb-2">
-                    <option value="">— {t("unmatched")} —</option>
-                    {items.map((it) => <option key={it.id} value={it.id}>{it.name_en} / {it.name_gu}</option>)}
-                  </select>
+                  <SearchableSelect
+                    value={r.matched_item_id || ""}
+                    onChange={(id) => {
+                      const it = items.find((x) => x.id === id);
+                      if (it) setRow(i, { matched_item_id: it.id, name_en: it.name_en, name_gu: it.name_gu, unit: it.unit, rate: it.selling_price });
+                      else setRow(i, { matched_item_id: null });
+                    }}
+                    options={catalogItemOptions(items)}
+                    allowEmpty
+                    placeholder={`— ${t("unmatched")} —`}
+                    disabled={cancelled}
+                    data-testid={`p2b-catalog-${i}`}
+                    className="mb-2 h-11"
+                  />
 
                   <div className="grid grid-cols-4 gap-2">
                     <Input type="text" placeholder={t("quantity")} value={r.quantity ?? ""} onChange={(e) => setRow(i, { quantity: parseFloat(guToLatin(e.target.value)) || 0 })} data-testid={`p2b-qty-${i}`} className="h-11 rounded-lg font-mono" disabled={cancelled} />
-                    <select value={r.unit || "pcs"} onChange={(e) => setRow(i, { unit: e.target.value })} data-testid={`p2b-unit-${i}`} disabled={cancelled} className="h-11 rounded-lg border border-stone-300 px-2 text-sm">
-                      {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-                    </select>
+                    <SearchableSelect
+                      value={r.unit || "pcs"}
+                      onChange={(unit) => setRow(i, { unit })}
+                      options={unitOptions(UNITS)}
+                      disabled={cancelled}
+                      data-testid={`p2b-unit-${i}`}
+                      className="h-11"
+                    />
                     <Input type="number" placeholder={t("rate")} value={r.rate ?? 0} onChange={(e) => setRow(i, { rate: parseFloat(e.target.value) || 0 })} data-testid={`p2b-rate-${i}`} className="h-11 rounded-lg font-mono" disabled={cancelled || !isOwner && r.matched_item_id} />
                     <div className="h-11 rounded-lg bg-stone-100 grid place-items-center font-mono text-sm font-semibold">₹{((r.quantity || 0) * (r.rate || 0)).toFixed(2)}</div>
                   </div>

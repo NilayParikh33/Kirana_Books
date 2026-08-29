@@ -156,3 +156,119 @@ def generate_bill_pdf(bill: dict, shop_name: str = "Kirana Store") -> bytes:
 
     doc.build(story)
     return buf.getvalue()
+
+
+PURCHASE_LABELS = {
+    "en": {
+        "title": "PURCHASE",
+        "no": "Purchase No",
+        "date": "Date",
+        "supplier": "Supplier",
+        "status": "Status",
+        "item": "Item",
+        "qty": "Qty",
+        "unit": "Unit",
+        "cost": "Cost",
+        "amount": "Amount",
+        "total": "Total",
+        "paid": "Paid",
+        "balance": "Balance",
+    },
+    "gu": {
+        "title": "ખરીદી",
+        "no": "ખરીદી નં.",
+        "date": "તારીખ",
+        "supplier": "સપ્લાયર",
+        "status": "સ્થિતિ",
+        "item": "વસ્તુ",
+        "qty": "જથ્થો",
+        "unit": "એકમ",
+        "cost": "ખર્ચ",
+        "amount": "રકમ",
+        "total": "કુલ",
+        "paid": "ચૂકવેલ",
+        "balance": "બાકી",
+    },
+}
+
+
+def generate_purchase_pdf(purchase: dict, shop_name: str = "Kirana Store", lang: str = "en") -> bytes:
+    _register_fonts()
+    L = PURCHASE_LABELS.get(lang, PURCHASE_LABELS["en"])
+
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=15 * mm, bottomMargin=15 * mm)
+
+    font = "NotoGuj"
+    font_b = "NotoGuj-Bold"
+
+    styles = getSampleStyleSheet()
+    h_style = ParagraphStyle("h", parent=styles["Heading1"], fontName=font_b, fontSize=22, textColor=colors.HexColor("#166534"))
+    normal = ParagraphStyle("n", parent=styles["Normal"], fontName=font, fontSize=10)
+    right = ParagraphStyle("r", parent=normal, alignment=2)
+
+    story = []
+    story.append(Paragraph(shop_name, h_style))
+    story.append(Paragraph(L["title"], ParagraphStyle("t", fontName=font_b, fontSize=14, textColor=colors.HexColor("#B45309"))))
+    story.append(Spacer(1, 6 * mm))
+
+    meta = Table(
+        [
+            [Paragraph(f"<b>{L['no']}:</b> {purchase.get('purchase_no','')}", normal),
+             Paragraph(f"<b>{L['date']}:</b> {str(purchase.get('created_at',''))[:10]}", right)],
+            [Paragraph(f"<b>{L['supplier']}:</b> {purchase.get('supplier_name','')}", normal),
+             Paragraph(f"<b>{L['status']}:</b> {purchase.get('status','')}", right)],
+        ],
+        colWidths=[95 * mm, 85 * mm],
+    )
+    meta.setStyle(TableStyle([("FONTNAME", (0, 0), (-1, -1), font), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
+    story.append(meta)
+    story.append(Spacer(1, 6 * mm))
+
+    header = [L["item"], L["qty"], L["unit"], L["cost"], L["amount"]]
+    data = [header]
+    for line in purchase.get("lines", []):
+        name = line.get("name_gu") if lang == "gu" and line.get("name_gu") else line.get("name_en", "")
+        data.append([
+            name,
+            f"{line.get('quantity', 0):g}",
+            line.get("unit", ""),
+            f"{float(line.get('cost', 0)):.2f}",
+            f"{float(line.get('total', 0)):.2f}",
+        ])
+
+    tbl = Table(data, colWidths=[75 * mm, 20 * mm, 20 * mm, 30 * mm, 35 * mm])
+    tbl.setStyle(TableStyle([
+        ("FONTNAME", (0, 0), (-1, -1), font),
+        ("FONTNAME", (0, 0), (-1, 0), font_b),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F0FDF4")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.HexColor("#166534")),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#E7E5E4")),
+        ("ALIGN", (1, 0), (-1, -1), "RIGHT"),
+        ("ALIGN", (0, 0), (0, -1), "LEFT"),
+        ("FONTSIZE", (0, 0), (-1, -1), 10),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+    ]))
+    story.append(tbl)
+    story.append(Spacer(1, 6 * mm))
+
+    total = float(purchase.get("total", 0) or 0)
+    paid = float(purchase.get("amount_paid", 0) or 0)
+    tot = Table(
+        [[L["total"], f"{total:.2f}"], [L["paid"], f"{paid:.2f}"], [L["balance"], f"{total - paid:.2f}"]],
+        colWidths=[135 * mm, 45 * mm],
+    )
+    tot.setStyle(TableStyle([
+        ("FONTNAME", (0, 0), (-1, -1), font),
+        ("FONTNAME", (0, 0), (-1, 0), font_b),
+        ("ALIGN", (1, 0), (1, -1), "RIGHT"),
+        ("ALIGN", (0, 0), (0, -1), "RIGHT"),
+        ("FONTSIZE", (0, 0), (-1, -1), 10),
+        ("LINEABOVE", (0, 0), (-1, 0), 0.6, colors.HexColor("#166534")),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]))
+    story.append(tot)
+    doc.build(story)
+    return buf.getvalue()

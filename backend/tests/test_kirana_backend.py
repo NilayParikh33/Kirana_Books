@@ -217,6 +217,13 @@ class TestPurchases:
         item2 = next(i for i in items2 if i["id"] == item["id"])
         assert item2["stock"] == pytest.approx(orig_stock + 5)
         assert item2["cost_price"] == pytest.approx(42.0)
+        pid = r.json()["id"]
+        pdf = requests.get(f"{API}/purchases/{pid}/pdf", headers=_hdr(owner_token))
+        assert pdf.status_code == 200
+        assert pdf.headers.get("content-type", "").startswith("application/pdf")
+        xls = requests.get(f"{API}/purchases/{pid}/excel", headers=_hdr(owner_token))
+        assert xls.status_code == 200
+        assert "spreadsheet" in xls.headers.get("content-type", "") or xls.content[:2] == b"PK"
 
 
 # ---------------- Reports ---------------- #

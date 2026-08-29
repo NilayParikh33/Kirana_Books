@@ -3,7 +3,7 @@ import { useApp } from "@/context/AppContext";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Store, Plus, Check } from "lucide-react";
+import { Store, Plus, Check, Search } from "lucide-react";
 import { toast } from "sonner";
 
 /**
@@ -14,7 +14,12 @@ export default function ShopSwitcher() {
   const [open, setOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [name, setName] = useState("");
+  const [q, setQ] = useState("");
   const isOwner = user?.role === "owner";
+  const filtered = shops.filter((s) => {
+    const blob = `${s.name || ""}`.toLowerCase();
+    return !q.trim() || blob.includes(q.trim().toLowerCase());
+  });
 
   const pick = async (sid) => {
     if (sid === user?.active_shop_id) { setOpen(false); return; }
@@ -45,8 +50,12 @@ export default function ShopSwitcher() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle>{t("switch_shop")}</DialogTitle></DialogHeader>
+          <div className="relative">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("type_to_search")} className="h-11 pl-9 rounded-lg" data-testid="shop-search" />
+          </div>
           <div className="space-y-1">
-            {shops.map((s) => (
+            {filtered.map((s) => (
               <button key={s.id} onClick={() => pick(s.id)} data-testid={`shop-pick-${s.id}`}
                       className={`w-full flex items-center justify-between p-3 rounded-lg text-left ${s.id === user?.active_shop_id ? "bg-[#FFF7ED] border border-amber-200" : "hover:bg-stone-50"}`}>
                 <span className="font-medium">{s.name}</span>

@@ -1,16 +1,17 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { useApp } from "@/context/AppContext";
-import api from "@/api";
+import api, { fetchAuthBlob, saveBlob } from "@/api";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, Save } from "lucide-react";
+import { Plus, Trash2, Save, FileText, FileSpreadsheet, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
+import { SearchableSelect, catalogItemOptions, namedOptions, unitOptions } from "@/components/SearchableSelect";
 
 const UNITS = ["kg", "gm", "L", "ml", "pcs", "pack", "dozen", "bag", "box", "bundle"];
 
 export function Purchases() {
-  const { t, user } = useApp();
+  const { t, user, lang } = useApp();
   const [items, setItems] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [purchases, setPurchases] = useState([]);
@@ -18,12 +19,14 @@ export function Purchases() {
   const [supplierId, setSupplierId] = useState(null);
   const [lines, setLines] = useState([{ name_en: "", unit: "kg", quantity: 1, cost: 0, total: 0, item_id: null }]);
   const [paid, setPaid] = useState(0);
+  const [busyId, setBusyId] = useState(null);
 
-  useEffect(() => {
+  const loadLists = () => {
     api.get("/items").then((r) => setItems(r.data));
     api.get("/suppliers").then((r) => setSuppliers(r.data));
     api.get("/purchases").then((r) => setPurchases(r.data));
-  }, []);
+  };
+  useEffect(() => { loadLists(); }, []);
 
   if (user?.role !== "owner") {
     return <Card className="p-8 text-center text-stone-500" data-testid="purchase-owner-only">Owner only</Card>;
@@ -43,9 +46,46 @@ export function Purchases() {
       });
       toast.success("Saved");
       setLines([{ name_en: "", unit: "kg", quantity: 1, cost: 0, total: 0, item_id: null }]); setPaid(0);
-      api.get("/purchases").then((r) => setPurchases(r.data));
-      api.get("/items").then((r) => setItems(r.data));
+      loadLists();
     } catch (err) { toast.error(err?.response?.data?.detail || "Failed"); }
+  };
+
+  const downloadPdf = async (p) => {
+    setBusyId(p.id);
+    try {
+      const blob = await fetchAuthBlob(`/purchases/${p.id}/pdf?lang=${lang}`);
+      saveBlob(blob, `purchase-${p.purchase_no}.pdf`);
+    } catch { toast.error("PDF failed"); }
+    finally { setBusyId(null); }
+  };
+
+  const downloadExcel = async (p) => {
+    setBusyId(p.id);
+    try {
+      const blob = await fetchAuthBlob(`/purchases/${p.id}/excel`);
+      saveBlob(blob, `purchase-${p.purchase_no}.xlsx`);
+    } catch { toast.error("Excel failed"); }
+    finally { setBusyId(null); }
+  };
+
+  const shareWhatsApp = async (p) => {
+    setBusyId(p.id);
+    const templ = t("whatsapp_purchase");
+    const msg = templ
+      .replace("{name}", p.supplier_name || "")
+      .replace("{no}", p.purchase_no)
+      .replace("{total}", Number(p.total || 0).toFixed(2));
+    try {
+      const blob = await fetchAuthBlob(`/purchases/${p.id}/pdf?lang=${lang}`);
+      const file = new File([blob], `purchase-${p.purchase_no}.pdf`, { type: "application/pdf" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], text: msg, title: `Purchase ${p.purchase_no}` });
+        return;
+      }
+    } catch { /* fall through */ }
+    finally { setBusyId(null); }
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
+    toast.info(t("whatsapp_attach_hint"));
   };
 
   return (
@@ -55,10 +95,18 @@ export function Purchases() {
       <Card className="p-4 rounded-2xl">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <Input placeholder={t("supplier")} value={supplierName} onChange={(e) => { setSupplierName(e.target.value); setSupplierId(null); }} data-testid="pur-supplier-name" className="h-12 rounded-lg" />
-          <select value={supplierId || ""} onChange={(e) => { const s = suppliers.find((x) => x.id === e.target.value); if (s) { setSupplierId(s.id); setSupplierName(s.name); } }} data-testid="pur-supplier-pick" className="h-12 rounded-lg border border-stone-300 px-3">
-            <option value="">— {t("supplier")} —</option>
-            {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          <SearchableSelect
+            value={supplierId || ""}
+            onChange={(id) => {
+              const s = suppliers.find((x) => x.id === id);
+              if (s) { setSupplierId(s.id); setSupplierName(s.name); }
+              else setSupplierId(null);
+            }}
+            options={namedOptions(suppliers)}
+            allowEmpty
+            placeholder={`— ${t("supplier")} —`}
+            data-testid="pur-supplier-pick"
+          />
         </div>
       </Card>
 
@@ -69,16 +117,23 @@ export function Purchases() {
               <div className="text-xs font-bold uppercase tracking-widest text-stone-500">#{i + 1}</div>
               <button onClick={() => setLines(lines.filter((_, x) => x !== i))} className="h-8 w-8 rounded-lg bg-red-50 grid place-items-center text-red-600"><Trash2 className="w-4 h-4" /></button>
             </div>
-            <select value={l.item_id || ""} onChange={(e) => pickCat(i, e.target.value)} className="w-full h-12 rounded-lg border border-stone-300 px-3 mb-2 text-sm" data-testid={`pur-pick-${i}`}>
-              <option value="">— {t("pick_from_catalog")} —</option>
-              {items.map((it) => <option key={it.id} value={it.id}>{it.name_en} / {it.name_gu}</option>)}
-            </select>
+            <SearchableSelect
+              value={l.item_id || ""}
+              onChange={(id) => pickCat(i, id)}
+              options={catalogItemOptions(items)}
+              allowEmpty
+              placeholder={`— ${t("pick_from_catalog")} —`}
+              data-testid={`pur-pick-${i}`}
+              className="mb-2"
+            />
             <div className="grid grid-cols-4 gap-2">
               <Input placeholder={t("name_en")} value={l.name_en} onChange={(e) => setLine(i, { name_en: e.target.value })} className="h-12 rounded-lg col-span-4 sm:col-span-1" />
               <Input type="number" placeholder={t("quantity")} value={l.quantity} onChange={(e) => setLine(i, { quantity: parseFloat(e.target.value) || 0 })} className="h-12 rounded-lg font-mono" data-testid={`pur-qty-${i}`} />
-              <select value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} className="h-12 rounded-lg border border-stone-300 px-2">
-                {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-              </select>
+              <SearchableSelect
+                value={l.unit}
+                onChange={(unit) => setLine(i, { unit })}
+                options={unitOptions(UNITS)}
+              />
               <Input type="number" placeholder={t("cost_price")} value={l.cost} onChange={(e) => setLine(i, { cost: parseFloat(e.target.value) || 0 })} className="h-12 rounded-lg font-mono" data-testid={`pur-cost-${i}`} />
             </div>
           </Card>
@@ -103,9 +158,25 @@ export function Purchases() {
       <div className="mt-4 space-y-2">
         <div className="font-heading text-lg font-semibold">{t("purchases")}</div>
         {purchases.map((p) => (
-          <Card key={p.id} className="p-3 rounded-xl flex justify-between" data-testid={`pur-hist-${p.id}`}>
-            <div><div className="font-mono">{p.purchase_no}</div><div className="text-xs text-stone-500">{p.supplier_name} • {p.created_at?.slice(0, 10)}</div></div>
-            <div className="font-mono font-semibold">₹{p.total.toFixed(2)}</div>
+          <Card key={p.id} className="p-3 rounded-xl space-y-2" data-testid={`pur-hist-${p.id}`}>
+            <div className="flex justify-between gap-2">
+              <div><div className="font-mono">{p.purchase_no}</div><div className="text-xs text-stone-500">{p.supplier_name} • {p.created_at?.slice(0, 10)}</div></div>
+              <div className="font-mono font-semibold">₹{p.total.toFixed(2)}</div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={busyId === p.id} onClick={() => shareWhatsApp(p)} data-testid={`pur-wa-${p.id}`}
+                      className="h-9 px-3 rounded-lg bg-[#25D366] hover:bg-[#128C7E] text-white text-xs font-semibold flex items-center gap-1">
+                <MessageCircle className="w-3.5 h-3.5" /> {t("share_whatsapp")}
+              </button>
+              <button type="button" disabled={busyId === p.id} onClick={() => downloadPdf(p)} data-testid={`pur-pdf-${p.id}`}
+                      className="h-9 px-3 rounded-lg bg-[#B45309] hover:bg-[#92400E] text-white text-xs font-semibold flex items-center gap-1">
+                <FileText className="w-3.5 h-3.5" /> {t("download_pdf")}
+              </button>
+              <button type="button" disabled={busyId === p.id} onClick={() => downloadExcel(p)} data-testid={`pur-xlsx-${p.id}`}
+                      className="h-9 px-3 rounded-lg bg-[#166534] hover:bg-[#14532D] text-white text-xs font-semibold flex items-center gap-1">
+                <FileSpreadsheet className="w-3.5 h-3.5" /> {t("download_excel")}
+              </button>
+            </div>
           </Card>
         ))}
       </div>

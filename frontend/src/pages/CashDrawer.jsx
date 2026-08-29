@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Plus, ArrowDownCircle, ArrowUpCircle, Trash2, Wallet, TrendingUp, TrendingDown } from "lucide-react";
 import { toast } from "sonner";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 const CATS = ["sale", "purchase", "expense", "opening", "adjustment", "other"];
 
@@ -41,8 +42,17 @@ export default function CashDrawer() {
   };
 
   const doDelete = async () => {
-    try { await api.delete(`/cash-drawer/${delId}`); toast.success("Deleted"); setDelId(null); load(); }
-    catch (err) { toast.error(err?.response?.data?.detail || "Failed"); setDelId(null); }
+    const id = delId;
+    setDelId(null);
+    setData((prev) => ({ ...prev, entries: (prev.entries || []).filter((e) => e.id !== id) }));
+    try {
+      await api.delete(`/cash-drawer/${id}`);
+      toast.success("Deleted");
+      await load();
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || "Failed");
+      load();
+    }
   };
 
   return (
@@ -144,9 +154,12 @@ export default function CashDrawer() {
             </div>
             <div>
               <label className="block text-xs font-bold uppercase tracking-widest text-stone-500 mb-1">{t("entry_category")}</label>
-              <select value={category} onChange={(e) => setCategory(e.target.value)} data-testid="cash-category" className="w-full h-12 rounded-lg border border-stone-300 px-3">
-                {CATS.map((c) => <option key={c} value={c}>{t(`cat_${c}`)}</option>)}
-              </select>
+              <SearchableSelect
+                value={category}
+                onChange={setCategory}
+                options={CATS.map((c) => ({ value: c, label: t(`cat_${c}`), searchText: `${c} ${t(`cat_${c}`)}` }))}
+                data-testid="cash-category"
+              />
             </div>
             <div>
               <label className="block text-xs font-bold uppercase tracking-widest text-stone-500 mb-1">{t("entry_note")}</label>

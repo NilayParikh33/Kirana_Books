@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { guToLatin } from "@/i18n";
 import BarcodeScanner from "@/components/BarcodeScanner";
 import VoiceRecorder from "@/components/VoiceRecorder";
+import { SearchableSelect, catalogItemOptions, namedOptions, unitOptions } from "@/components/SearchableSelect";
 
 const UNITS = ["kg", "gm", "L", "ml", "pcs", "pack", "dozen", "bag", "box", "bundle"];
 
@@ -196,10 +197,18 @@ export default function NewBill({ prefilledLines = null, prefilledCustomer = "" 
         <div className="text-xs font-bold uppercase tracking-widest text-stone-500">{t("customer")}</div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <Input placeholder={t("customer")} value={customerName} onChange={(e) => { setCustomerName(e.target.value); setCustomerId(null); }} data-testid="bill-customer-name" className="h-12 rounded-lg" />
-          <select value={customerId || ""} onChange={(e) => { const c = customers.find((x) => x.id === e.target.value); if (c) { setCustomerId(c.id); setCustomerName(c.name); } }} data-testid="bill-customer-pick" className="h-12 rounded-lg border border-stone-300 px-3 text-sm">
-            <option value="">— {t("pick_from_catalog")} —</option>
-            {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          <SearchableSelect
+            value={customerId || ""}
+            onChange={(id) => {
+              const c = customers.find((x) => x.id === id);
+              if (c) { setCustomerId(c.id); setCustomerName(c.name); }
+              else { setCustomerId(null); }
+            }}
+            options={namedOptions(customers)}
+            allowEmpty
+            placeholder={`— ${t("pick_from_catalog")} —`}
+            data-testid="bill-customer-pick"
+          />
         </div>
       </Card>
 
@@ -210,19 +219,27 @@ export default function NewBill({ prefilledLines = null, prefilledCustomer = "" 
               <div className="text-xs font-bold uppercase tracking-widest text-stone-500">#{i + 1}</div>
               <button onClick={() => delLine(i)} data-testid={`bill-line-del-${i}`} className="h-8 w-8 rounded-lg bg-red-50 grid place-items-center text-red-600"><Trash2 className="w-4 h-4" /></button>
             </div>
-            <select value={l.item_id || ""} onChange={(e) => pickCatalog(i, e.target.value)} data-testid={`bill-line-pick-${i}`} className="w-full h-12 rounded-lg border border-stone-300 px-3 mb-2 text-sm">
-              <option value="">— {t("pick_from_catalog")} —</option>
-              {items.map((it) => <option key={it.id} value={it.id}>{it.name_en} / {it.name_gu}</option>)}
-            </select>
+            <SearchableSelect
+              value={l.item_id || ""}
+              onChange={(id) => pickCatalog(i, id)}
+              options={catalogItemOptions(items)}
+              allowEmpty
+              placeholder={`— ${t("pick_from_catalog")} —`}
+              data-testid={`bill-line-pick-${i}`}
+              className="mb-2"
+            />
             <div className="grid grid-cols-2 gap-2 mb-2">
               <Input placeholder={t("name_en")} value={l.name_en} onChange={(e) => setLine(i, { name_en: e.target.value })} data-testid={`bill-line-en-${i}`} className="h-12 rounded-lg" />
               <Input placeholder={t("name_gu")} value={l.name_gu} onChange={(e) => setLine(i, { name_gu: e.target.value })} data-testid={`bill-line-gu-${i}`} className="h-12 rounded-lg font-gujarati" />
             </div>
             <div className="grid grid-cols-4 gap-2">
               <Input type="text" placeholder={t("quantity")} value={l.quantity} onChange={(e) => setLine(i, { quantity: parseFloat(guToLatin(e.target.value)) || 0 })} data-testid={`bill-line-qty-${i}`} className="h-12 rounded-lg font-mono" />
-              <select value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} data-testid={`bill-line-unit-${i}`} className="h-12 rounded-lg border border-stone-300 px-2">
-                {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-              </select>
+              <SearchableSelect
+                value={l.unit}
+                onChange={(unit) => setLine(i, { unit })}
+                options={unitOptions(UNITS)}
+                data-testid={`bill-line-unit-${i}`}
+              />
               <Input type="number" placeholder={t("rate")} value={l.rate} onChange={(e) => setLine(i, { rate: parseFloat(e.target.value) || 0 })} disabled={!isOwner && l.item_id} data-testid={`bill-line-rate-${i}`} className="h-12 rounded-lg font-mono" />
               <div className="h-12 rounded-lg bg-stone-100 grid place-items-center font-mono font-semibold">₹{(l.quantity * l.rate).toFixed(2)}</div>
             </div>

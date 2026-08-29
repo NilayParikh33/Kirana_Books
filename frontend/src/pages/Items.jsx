@@ -9,13 +9,14 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Plus, Search, Trash2, Edit3, ScanLine, Printer } from "lucide-react";
 import { toast } from "sonner";
 import BarcodeScanner from "@/components/BarcodeScanner";
+import { SearchableSelect, unitOptions } from "@/components/SearchableSelect";
 
 const UNITS = ["kg", "gm", "L", "ml", "pcs", "pack", "dozen", "bag", "box", "bundle"];
 
 const empty = { name_en: "", name_gu: "", unit: "pcs", cost_price: 0, selling_price: 0, stock: 0, barcode: "" };
 
 export default function Items() {
-  const { t, user } = useApp();
+  const { t, user, shopBump } = useApp();
   const isOwner = user?.role === "owner";
   const [items, setItems] = useState([]);
   const [q, setQ] = useState("");
@@ -28,7 +29,7 @@ export default function Items() {
   const [labelCount, setLabelCount] = useState(24);
 
   const load = () => api.get("/items", { params: q ? { q } : {} }).then((r) => setItems(r.data));
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [q]);
+  useEffect(() => { load(); /* eslint-disable-next-line */ }, [q, shopBump]);
 
   const save = async () => {
     if (!form.name_en.trim()) return toast.error("Name required");
@@ -41,8 +42,17 @@ export default function Items() {
   };
 
   const doDel = async () => {
-    try { await api.delete(`/items/${delId}`); toast.success("Deleted"); setDelId(null); load(); }
-    catch (err) { toast.error(err?.response?.data?.detail || "Failed"); setDelId(null); }
+    const id = delId;
+    setDelId(null);
+    setItems((prev) => prev.filter((it) => it.id !== id));
+    try {
+      await api.delete(`/items/${id}`);
+      toast.success("Deleted");
+      await load();
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || "Failed");
+      load();
+    }
   };
 
   const openEdit = (it) => { setForm({ ...it }); setEditId(it.id); setOpen(true); };
@@ -119,9 +129,12 @@ export default function Items() {
             <Input placeholder={t("name_en")} value={form.name_en} onChange={(e) => setForm({ ...form, name_en: e.target.value })} data-testid="item-name-en" className="h-12 rounded-lg" />
             <Input placeholder={t("name_gu")} value={form.name_gu} onChange={(e) => setForm({ ...form, name_gu: e.target.value })} data-testid="item-name-gu" className="h-12 rounded-lg font-gujarati" />
             <div className="grid grid-cols-2 gap-2">
-              <select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} data-testid="item-unit" className="h-12 rounded-lg border border-stone-300 px-3">
-                {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-              </select>
+              <SearchableSelect
+                value={form.unit}
+                onChange={(unit) => setForm({ ...form, unit })}
+                options={unitOptions(UNITS)}
+                data-testid="item-unit"
+              />
               <Input type="number" placeholder={t("stock")} value={form.stock} onChange={(e) => setForm({ ...form, stock: parseFloat(e.target.value) || 0 })} data-testid="item-stock" className="h-12 rounded-lg" />
             </div>
             <div className="grid grid-cols-2 gap-2">

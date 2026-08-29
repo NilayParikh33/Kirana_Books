@@ -8,14 +8,24 @@ import { Trash2, Play } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Templates() {
-  const { t } = useApp();
+  const { t, shopBump } = useApp();
   const nav = useNavigate();
   const [list, setList] = useState([]);
   const load = () => api.get("/templates").then((r) => setList(r.data));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); /* eslint-disable-next-line */ }, [shopBump]);
 
   const runTemplate = (id) => nav(`/bills/new?template=${id}`);
-  const del = async (id) => { try { await api.delete(`/templates/${id}`); toast.success("Deleted"); load(); } catch (e) { toast.error("Failed"); } };
+  const del = async (id) => {
+    setList((prev) => prev.filter((tp) => tp.id !== id));
+    try {
+      await api.delete(`/templates/${id}`);
+      toast.success("Deleted");
+      await load();
+    } catch (e) {
+      toast.error("Failed");
+      load();
+    }
+  };
 
   return (
     <div className="space-y-6">
