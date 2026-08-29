@@ -249,6 +249,7 @@ async def _emergent_generate(
     mime_type: Optional[str],
     session_id: str,
 ) -> str:
+    # Lazy import: not in production requirements (private PyPI package).
     try:
         from emergentintegrations.llm.chat import LlmChat, UserMessage, FileContentWithMimeType
     except ImportError as e:
