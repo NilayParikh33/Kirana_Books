@@ -1,0 +1,34 @@
+{
+  "summary": "Iteration 3 tested: OTP demo login, Multi-shop (Main Shop + shop-scoped isolation), Voice /api/voice/parse endpoint. Backend: 18/18 tests passed (test_shops_otp_voice.py). Frontend: All flows verified via Playwright — Password/OTP tabs work, demo OTP flow lands on dashboard, shop-switcher-btn shows 'Main Shop', dialog opens with shop-pick-* items, /settings shops management UI present (new-shop-name/add + shop-row-*), /bills/new voice-btn visible with 'Voice add' label, voice-transcript correctly absent pre-recording, /templates and /items still load (regression).",
+  "backend_issues": { "critical": [], "minor": [] },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "NewBill (bill-customer select)", "issues": ["Pre-existing React hydration warning: '<span> cannot be child of <option>' — Emergent ve-dynamic wrapper injecting <span> into <option>. Documented in iter 1 & 2. Harmless."]},
+      {"screen": "Shop switcher / new-shop dialogs", "issues": ["DialogContent missing `Description` or `aria-describedby` — Radix a11y warning. Non-blocking."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_shops_otp_voice.py",
+    "/app/test_reports/pytest/iter3_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Add DialogDescription or aria-describedby to Shop switcher / add-shop / voice dialogs to silence Radix a11y warning."
+  ],
+  "critical_code_review_comments": [
+    "OTP `verify_wrong_code` correctly returns 401 for invalid code, but the endpoint returns 400 for 'No OTP requested' — subtle: if a user has never sent an OTP AND then tries to verify, they get 400 not 401. Fine but worth noting for UI copy.",
+    "otp_send stores by identifier only (single active OTP per identifier). If a user quickly requests twice, the first code is silently overwritten. Acceptable for demo mode but log a rate-limit TODO.",
+    "delete_shop reassigns users' active_shop_id to any other shop with `find_one({})` — non-deterministic pick. Consider picking the earliest-created shop for consistency.",
+    "get_shop returns 400 for missing active_shop_id, but seed guarantees one. If a shop is deleted and the user's browser has a stale JWT with no re-fetch, subsequent list endpoints will 400 rather than 401 — frontend must handle this gracefully.",
+    "voice_parse catches Exception generically and returns 500 — including the raw exception message via HTTPException(500, f'Voice parse failed: {e}'). This can leak internal details (Whisper/Gemini stack info) to clients. Consider redacting."
+  ],
+  "updated_files": ["/app/backend/tests/test_shops_otp_voice.py"],
+  "success_rate": {"backend": "100% (18/18)", "frontend": "100% for tested flows"},
+  "test_credentials": "Owner: owner@kirana.local/owner123; Staff: staff@kirana.local/staff123",
+  "seed_data_creation": "Backend tests created and cleaned up: TEST_Branch 2 shop, TEST_Branch2Item, TEST_MainCust and TEST_B2Cust bills. TEST_Branch 2 shop deleted at end of TestShops.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "New endpoints: GET/POST/DELETE /api/shops, POST /api/shops/{id}/switch, POST /api/auth/otp/send, POST /api/auth/otp/verify, POST /api/voice/parse. All list/CRUD endpoints now require an active shop (Depends(get_shop)) returning 400 if none. Testids: tab-password, tab-otp, otp-identifier, otp-send, otp-code, otp-verify, demo-otp-notice, shop-switcher-btn, shop-pick-{id}, new-shop-name, new-shop-add, shop-row-{id}, shop-switch-{id}, shop-delete-{id}, voice-btn, voice-transcript. Voice endpoint tested only for auth guard and empty-body 400 (headless mic recording not feasible).",
+  "rca of the issue": "N/A — all tests green."
+}

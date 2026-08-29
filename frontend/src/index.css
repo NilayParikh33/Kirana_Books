@@ -1,0 +1,57 @@
+@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 30 30% 98%;
+  --foreground: 24 10% 10%;
+  --card: 0 0% 100%;
+  --card-foreground: 24 10% 10%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 24 10% 10%;
+  --primary: 27 89% 37%;      /* amber #B45309 */
+  --primary-foreground: 0 0% 100%;
+  --secondary: 142 63% 24%;   /* forest #166534 */
+  --secondary-foreground: 0 0% 100%;
+  --muted: 30 10% 96%;
+  --muted-foreground: 25 5% 45%;
+  --accent: 33 100% 96%;
+  --accent-foreground: 27 89% 30%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 30 8% 90%;
+  --input: 30 8% 90%;
+  --ring: 27 89% 45%;
+  --radius: 0.75rem;
+}
+
+* { border-color: hsl(var(--border)); }
+
+body {
+  margin: 0;
+  font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+
+/* Gujarati text auto-applies Noto Sans Gujarati */
+:lang(gu), .font-gujarati {
+  font-family: "Noto Sans Gujarati", "DM Sans", sans-serif;
+}
+
+.font-heading { font-family: "Outfit", "DM Sans", sans-serif; letter-spacing: -0.01em; }
+.font-body { font-family: "DM Sans", sans-serif; }
+.font-mono { font-family: "DM Mono", "SF Mono", Menlo, monospace; font-variant-numeric: tabular-nums; }
+
+/* Ensure Gujarati script displays with Noto everywhere */
+input, textarea, select, button {
+  font-family: inherit;
+}
+
+/* Soft scroll on iOS/Safari */
+* { -webkit-tap-highlight-color: transparent; }
+button, a { touch-action: manipulation; }
