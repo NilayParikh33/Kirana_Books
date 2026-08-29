@@ -251,7 +251,7 @@ class PhotoRow(BaseModel):
 
 
 class PhotoReadResult(BaseModel):
-    engine: str  # "gemini-3.1-pro" | "fallback-ocr" | "csv" | "docx" | "pdf-text"
+    engine: str  # "gemini" | "openai" | "gemini-3.1-pro" | "csv" | "excel" | "docx"
     expected_lines: int = 0
     returned_lines: int = 0
     rows: List[PhotoRow] = []

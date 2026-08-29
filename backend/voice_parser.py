@@ -1,14 +1,9 @@
-"""Voice → order lines. Uses OpenAI Whisper for STT + Gemini for structured extraction."""
-import os
-import re
-import json
+"""Voice → order lines. Gemini (preferred) or OpenAI Whisper + chat; Emergent optional fallback."""
 import logging
-from emergentintegrations.llm.openai import OpenAISpeechToText
-from emergentintegrations.llm.chat import LlmChat, UserMessage
+
+from llm_client import generate_json, transcribe_audio
 
 logger = logging.getLogger(__name__)
-
-EMERGENT_KEY = os.environ.get("EMERGENT_LLM_KEY", "")
 
 GU_DIGITS = str.maketrans("૦૧૨૩૪૫૬૭૮૯", "0123456789")
 
@@ -38,45 +33,30 @@ Rules:
 - If nothing parseable, return {"language_detected":"en","lines":[]}."""
 
 
-async def transcribe(file_path: str) -> str:
-    """Transcribe audio file to text using Whisper."""
-    if not EMERGENT_KEY:
-        raise RuntimeError("EMERGENT_LLM_KEY not configured")
-    stt = OpenAISpeechToText(api_key=EMERGENT_KEY)
-    with open(file_path, "rb") as f:
-        resp = await stt.transcribe(file=f, model="whisper-1", response_format="json")
-    return getattr(resp, "text", "") or ""
+async def transcribe(file_path: str, mime_type: str = "audio/webm") -> str:
+    """Transcribe audio file to text."""
+    return await transcribe_audio(file_path, mime_type)
 
 
 async def parse_transcript(transcript: str, session_id: str) -> dict:
-    """Parse transcript into structured lines using Gemini."""
+    """Parse transcript into structured lines using the configured LLM."""
     if not transcript.strip():
         return {"language_detected": "en", "lines": []}
 
-    chat = LlmChat(
-        api_key=EMERGENT_KEY,
+    data = await generate_json(
+        PARSE_PROMPT,
+        f"Sentence: {transcript}",
         session_id=session_id,
-        system_message=PARSE_PROMPT,
-    ).with_model("gemini", "gemini-3.1-pro-preview")
-
-    resp = await chat.send_message(UserMessage(text=f"Sentence: {transcript}"))
-    text = resp if isinstance(resp, str) else str(resp)
-    text = text.strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```(?:json)?\s*", "", text)
-        text = re.sub(r"\s*```$", "", text)
-    try:
-        data = json.loads(text)
-    except Exception:
-        m = re.search(r"\{.*\}", text, re.DOTALL)
-        data = json.loads(m.group(0)) if m else {"lines": []}
+    )
 
     for l in data.get("lines", []):
         q = l.get("quantity")
         if isinstance(q, str):
             q = gu_to_latin(q).strip()
-            try: l["quantity"] = float(q)
-            except Exception: l["quantity"] = None
+            try:
+                l["quantity"] = float(q)
+            except Exception:
+                l["quantity"] = None
         l.setdefault("name_en", "")
         l.setdefault("name_gu", "")
         l.setdefault("unit", "")
@@ -93,16 +73,22 @@ async def match_to_catalog(lines: list, catalog: list) -> list:
         matched = None
         for it in catalog:
             if name and it["name_en"].lower() == name:
-                matched = it; break
+                matched = it
+                break
             if gu and it.get("name_gu") == gu:
-                matched = it; break
+                matched = it
+                break
         if not matched:
             for it in catalog:
                 if name and (name in it["name_en"].lower() or it["name_en"].lower() in name):
-                    matched = it; break
+                    matched = it
+                    break
         if matched:
             l["matched_item_id"] = matched["id"]
-            if not l.get("name_en"): l["name_en"] = matched["name_en"]
-            if not l.get("name_gu"): l["name_gu"] = matched.get("name_gu", "")
-            if not l.get("unit"): l["unit"] = matched.get("unit", "pcs")
+            if not l.get("name_en"):
+                l["name_en"] = matched["name_en"]
+            if not l.get("name_gu"):
+                l["name_gu"] = matched.get("name_gu", "")
+            if not l.get("unit"):
+                l["unit"] = matched.get("unit", "pcs")
     return lines

@@ -23,8 +23,9 @@ The app is one Docker image: React is built with an empty `REACT_APP_BACKEND_URL
 2. **New → Blueprint** and select `https://github.com/NilayParikh33/Kirana_Books` (`main` or `Dev`).
 3. Set env vars that Blueprint marks as unsynced:
    - `MONGO_URL` — Atlas URI
-   - `EMERGENT_LLM_KEY` — only if photo-to-bill / voice should work (same key as Emergent)
+   - `GEMINI_API_KEY` — Photo→Bill photos/PDFs and Voice add (see Gemini steps below)
    - `JWT_SECRET` — Render can auto-generate
+   - Optional: `OPENAI_API_KEY` if you prefer OpenAI; `EMERGENT_LLM_KEY` only if you still have one
 4. After first deploy, copy **Deploy Hook** (Service → Settings) into GitHub:
    - Repo → Settings → Secrets and variables → Actions
    - Secret name: `RENDER_DEPLOY_HOOK`
@@ -70,9 +71,25 @@ No `RAILWAY_TOKEN` — this path uses Render, not Railway.
 | `DB_NAME` | `kirana` |
 | `JWT_SECRET` | long random string |
 | `CORS_ORIGINS` | `https://bhartiyamasalacentre.com,https://www.bhartiyamasalacentre.com` |
-| `EMERGENT_LLM_KEY` | optional, photo/voice |
+| `GEMINI_API_KEY` | Photo→Bill images/PDFs + Voice add (preferred) |
+| `OPENAI_API_KEY` | same features if Gemini is not set |
+| `EMERGENT_LLM_KEY` | optional fallback only |
 | `FRONTEND_BUILD_DIR` | `/app/frontend/build` (set in image) |
 | `PORT` | set by Render |
+
+**Photo→Bill photos/PDFs and Voice add** need one of `GEMINI_API_KEY`, `OPENAI_API_KEY`, or `EMERGENT_LLM_KEY`. Manual billing, inventory, CSV/Excel/DOCX Photo→Bill, and PDFs of bills **do not**.
+
+#### Gemini key (usually cheapest in India)
+
+1. Open [Google AI Studio](https://aistudio.google.com/apikey) and sign in with a Google account.
+2. Click **Create API key** (a free-tier key is enough to start).
+3. Copy the key (starts with `AIza…`). Never commit it to git.
+4. Render → your web service → **Environment** → add `GEMINI_API_KEY` → paste → **Save Changes** (this redeploys).
+
+#### OpenAI key (optional alternative)
+
+1. [platform.openai.com/api-keys](https://platform.openai.com/api-keys) → Create new secret key.
+2. Set `OPENAI_API_KEY` on Render the same way. Used only if `GEMINI_API_KEY` is empty.
 
 Do not set `REACT_APP_BACKEND_URL` in the Docker build (it is empty so the UI uses `/api` on this domain).
 
@@ -86,6 +103,6 @@ Live traffic works only after: Atlas + Render env vars + DNS + TLS.
 
 ## Local run
 
-Backend: `MONGO_URL`, `DB_NAME`, `JWT_SECRET` in `backend/.env`, then `uvicorn server:app` from `backend/`.
+Backend: `MONGO_URL`, `DB_NAME`, `JWT_SECRET` in `backend/.env`, then `uvicorn server:app` from `backend/`. Add `GEMINI_API_KEY` locally if you want photo/voice.
 
 Frontend: `cd frontend && npm install && npm start`. Optionally `REACT_APP_BACKEND_URL=http://127.0.0.1:8000`.

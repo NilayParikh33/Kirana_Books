@@ -328,8 +328,10 @@ class TestPhotoToBill:
         files = {"file": ("order.jpg", buf.getvalue(), "image/jpeg")}
         r = requests.post(f"{API}/photo-to-bill/read", files=files,
                           headers=_hdr(owner_token), timeout=90)
-        assert r.status_code == 200, f"Gemini call failed: {r.status_code} {r.text[:500]}"
+        if r.status_code == 500 and "API key" in r.text:
+            pytest.skip("No GEMINI_API_KEY / OPENAI_API_KEY / EMERGENT_LLM_KEY configured")
+        assert r.status_code == 200, f"Vision call failed: {r.status_code} {r.text[:500]}"
         d = r.json()
-        assert d["engine"] == "gemini-3.1-pro"
-        # We accept any rows count (the Gemini path is wired is what matters)
+        assert d["engine"] in ("gemini", "openai", "gemini-3.1-pro")
+        # We accept any rows count (the vision path is wired is what matters)
         assert isinstance(d["rows"], list)

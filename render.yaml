@@ -1,7 +1,7 @@
 # Render Blueprint — connect this GitHub repo in the Render dashboard, then add the custom domain.
 # https://dashboard.render.com
 #
-# Secrets (set in the dashboard, never commit): MONGO_URL, JWT_SECRET, EMERGENT_LLM_KEY
+# Secrets (set in the dashboard, never commit): MONGO_URL, JWT_SECRET, GEMINI_API_KEY (or OPENAI_API_KEY)
 
 services:
   - type: web
@@ -22,5 +22,9 @@ services:
         sync: false
       - key: JWT_SECRET
         generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
       - key: EMERGENT_LLM_KEY
         sync: false

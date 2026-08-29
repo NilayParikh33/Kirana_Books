@@ -1,18 +1,13 @@
-"""Photo / document reader that uses Gemini 3.1 Pro (vision) for images & PDFs,
+"""Photo / document reader: Gemini/OpenAI (or optional Emergent) for images & PDFs,
 and native parsers for CSV / Excel / DOCX.
 """
-import os
-import json
 import re
-import tempfile
 import logging
-from typing import List, Dict, Any
-from emergentintegrations.llm.chat import LlmChat, UserMessage, FileContentWithMimeType
+from typing import Dict, Any
+
+from llm_client import generate_json
 
 logger = logging.getLogger(__name__)
-
-EMERGENT_KEY = os.environ.get("EMERGENT_LLM_KEY", "")
-MODEL = "gemini-3.1-pro-preview"
 
 # Gujarati digit -> Latin
 GU_DIGITS = str.maketrans("૦૧૨૩૪૫૬૭૮૯", "0123456789")
@@ -55,40 +50,14 @@ OUTPUT STRICT JSON ONLY (no markdown, no prose):
 
 
 async def read_image_or_pdf(file_path: str, mime_type: str, session_id: str) -> Dict[str, Any]:
-    """Send image/PDF to Gemini 3.1 Pro and get structured JSON back."""
-    if not EMERGENT_KEY:
-        raise RuntimeError("EMERGENT_LLM_KEY not configured")
-
-    chat = LlmChat(
-        api_key=EMERGENT_KEY,
+    """Send image/PDF to Gemini (preferred), OpenAI, or Emergent and get structured JSON."""
+    data = await generate_json(
+        SYSTEM_PROMPT,
+        "Please read every line of this order sheet and return the structured JSON as specified.",
+        file_path=file_path,
+        mime_type=mime_type,
         session_id=session_id,
-        system_message=SYSTEM_PROMPT,
-    ).with_model("gemini", MODEL)
-
-    file_obj = FileContentWithMimeType(file_path=file_path, mime_type=mime_type)
-    user_msg = UserMessage(
-        text="Please read every line of this order sheet and return the structured JSON as specified.",
-        file_contents=[file_obj],
     )
-    response = await chat.send_message(user_msg)
-    text = response if isinstance(response, str) else str(response)
-
-    # Strip markdown fences if present
-    text = text.strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```(?:json)?\s*", "", text)
-        text = re.sub(r"\s*```$", "", text)
-
-    try:
-        data = json.loads(text)
-    except Exception as e:
-        logger.error(f"Gemini did not return valid JSON: {e}\nRaw: {text[:500]}")
-        # try to extract a JSON object substring
-        m = re.search(r"\{.*\}", text, re.DOTALL)
-        if m:
-            data = json.loads(m.group(0))
-        else:
-            raise RuntimeError("AI reader returned unparseable response")
 
     # Normalize
     rows = data.get("rows", []) or []

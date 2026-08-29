@@ -38,6 +38,7 @@ from models import (
 )
 from auth import hash_password, verify_password, make_token, get_current_user, require_owner
 from photo_reader import read_image_or_pdf, parse_csv_bytes, parse_excel_bytes, parse_docx_bytes
+from llm_client import engine_label
 from pdf_gen import generate_bill_pdf, generate_purchase_pdf
 from label_gen import generate_labels_pdf
 from report_gen import generate_z_report_pdf, generate_return_pdf
@@ -869,7 +870,7 @@ async def photo_to_bill_read(file: UploadFile = File(...), user=Depends(get_curr
                     elif suffix == ".webp": mime = "image/webp"
                     elif suffix == ".pdf": mime = "application/pdf"
                 result = await read_image_or_pdf(tmp_path, mime, session_id=f"read-{user['id']}-{datetime.now(timezone.utc).timestamp()}")
-                engine = "gemini-3.1-pro"
+                engine = engine_label()
             finally:
                 try:
                     os.unlink(tmp_path)
@@ -936,7 +937,8 @@ async def voice_parse(file: UploadFile = File(...), user=Depends(get_current_use
         tmp.write(content)
         tmp_path = tmp.name
     try:
-        transcript = await voice_parser.transcribe(tmp_path)
+        audio_mime = file.content_type or "audio/webm"
+        transcript = await voice_parser.transcribe(tmp_path, audio_mime)
         parsed = await voice_parser.parse_transcript(
             transcript, session_id=f"voice-{user['id']}-{datetime.now(timezone.utc).timestamp()}"
         )
