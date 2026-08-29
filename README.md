@@ -12,10 +12,10 @@ The app is one Docker image: React is built with an empty `REACT_APP_BACKEND_URL
 
 ### 1. MongoDB Atlas (free M0)
 
-1. Create a cluster (Mumbai / Singapore if offered).
-2. Database Access: a user with a strong password.
-3. Network Access: allow `0.0.0.0/0` (Render egress IPs are not a single address).
-4. Copy the `mongodb+srv://...` URI. Database name: `kirana`.
+1. Create a cluster (Mumbai / Singapore if offered). Confirm it is **not paused**.
+2. Database Access: a database user whose password matches `MONGO_URL`. URL-encode special characters in the password (`@` → `%40`, `/` → `%2F`, `#` → `%23`).
+3. Network Access: allow `0.0.0.0/0` (Render egress IPs are not a single address). Restricting to a laptop IP will fail on Render.
+4. Copy the `mongodb+srv://...` URI. Database name: `kirana`. SRV already uses TLS; optional query params: `tls=true` (and `retryWrites=true&w=majority`). The app also sets `tlsCAFile` from certifi in code.
 
 ### 2. Render web service
 

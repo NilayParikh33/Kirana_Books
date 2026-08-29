@@ -17,7 +17,10 @@ RUN CI=false GENERATE_SOURCEMAP=false npm run build
 FROM python:3.11-slim-bookworm
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    openssl \
     fonts-liberation \
+    && update-ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY backend/requirements.prod.txt /tmp/requirements.prod.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.prod.txt
