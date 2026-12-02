@@ -62,3 +62,14 @@ A bilingual (Gujarati/English) inventory, billing, and purchasing web applicatio
 
 ## Next tasks
 See finish summary for tap-and-go picks.
+
+## Enhancement round 5 (Dec 2, 2026)
+- Repo loaded from GitHub (NilayParikh33/Kirana_Books) into the Emergent workspace.
+- Items page is now a single table (Gujarati name, English name, unit, selling price, cost price (owner only), stock, barcode, actions).
+- Rows sorted in Gujarati dictionary (varnamala) order via `frontend/src/lib/gujaratiSort.js`; non-Gujarati names go last, A–Z. Client-side only, other screens untouched.
+- Fix to run locally: Mongo client uses certifi TLS only for `mongodb+srv` URLs.
+- Testing: iteration 6 → 100% frontend.
+
+## Next
+- P1: Search + letter-jump buttons (અ, ક, ખ…) and click-to-sort columns
+- P2: Print/export item table (PDF/Excel); Gujarati order for customers/bills lists

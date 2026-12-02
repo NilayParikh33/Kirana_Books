@@ -19,7 +19,7 @@ load_dotenv(ROOT_DIR / ".env")
 
 # Mongo (Atlas TLS: system CAs plus certifi bundle; never log MONGO_URL)
 mongo_url = os.environ["MONGO_URL"]
-client = AsyncIOMotorClient(mongo_url, tlsCAFile=certifi.where())
+client = AsyncIOMotorClient(mongo_url, tlsCAFile=certifi.where()) if mongo_url.startswith("mongodb+srv") else AsyncIOMotorClient(mongo_url)
 db = client[os.environ["DB_NAME"]]
 
 # App

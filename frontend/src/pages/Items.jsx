@@ -10,6 +10,8 @@ import { Plus, Search, Trash2, Edit3, ScanLine, Printer } from "lucide-react";
 import { toast } from "sonner";
 import BarcodeScanner from "@/components/BarcodeScanner";
 import { SearchableSelect, unitOptions } from "@/components/SearchableSelect";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { sortGujarati } from "@/lib/gujaratiSort";
 
 const UNITS = ["kg", "gm", "L", "ml", "pcs", "pack", "dozen", "bag", "box", "bundle"];
 
@@ -28,7 +30,7 @@ export default function Items() {
   const [labelId, setLabelId] = useState(null);
   const [labelCount, setLabelCount] = useState(24);
 
-  const load = useCallback(() => api.get("/items", { params: q ? { q } : {} }).then((r) => setItems(r.data)), [q]);
+  const load = useCallback(() => api.get("/items", { params: q ? { q } : {} }).then((r) => setItems(sortGujarati(r.data))), [q]);
   useEffect(() => { load(); }, [load, shopBump]);
 
   const save = async () => {
@@ -90,37 +92,40 @@ export default function Items() {
 
       {items.length === 0 && <Card className="p-10 text-center text-stone-500" data-testid="empty-items">{t("empty_items")}</Card>}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-        {items.map((it) => (
-          <Card key={it.id} className="p-4 rounded-2xl border-stone-200" data-testid={`item-card-${it.id}`}>
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="font-heading font-semibold text-stone-900 truncate">{it.name_en}</div>
-                <div className="font-gujarati text-sm text-stone-600 truncate">{it.name_gu}</div>
-              </div>
-              <div className="flex gap-1">
-                <button onClick={() => setLabelId(it.id)} data-testid={`print-label-${it.id}`} className="h-9 w-9 rounded-lg bg-stone-100 grid place-items-center text-stone-700" title={t("print_labels")}><Printer className="w-4 h-4" /></button>
-                <button onClick={() => openEdit(it)} data-testid={`edit-item-${it.id}`} className="h-9 w-9 rounded-lg bg-stone-100 grid place-items-center text-stone-700"><Edit3 className="w-4 h-4" /></button>
-                {isOwner && <button onClick={() => setDelId(it.id)} data-testid={`del-item-${it.id}`} className="h-9 w-9 rounded-lg bg-red-50 grid place-items-center text-red-600"><Trash2 className="w-4 h-4" /></button>}
-              </div>
-            </div>
-            <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-widest text-stone-500">{t("selling_price")}</div>
-                <div className="font-mono font-semibold text-stone-900">₹{it.selling_price}</div>
-              </div>
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-widest text-stone-500">{t("stock")}</div>
-                <div className={`font-mono font-semibold ${it.stock < 5 ? "text-red-600" : "text-stone-900"}`}>{it.stock} {it.unit}</div>
-              </div>
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-widest text-stone-500">{t("cost_price")}</div>
-                <div className="font-mono font-semibold text-stone-900">{isOwner ? `₹${it.cost_price}` : "—"}</div>
-              </div>
-            </div>
-          </Card>
-        ))}
-      </div>
+      {items.length > 0 && (
+        <Card className="rounded-2xl border-stone-200 overflow-hidden" data-testid="items-table">
+          <Table className="text-base min-w-[860px]">
+            <TableHeader className="bg-stone-100">
+              <TableRow>
+                {["#", t("name_gu"), t("name_en"), t("unit"), t("selling_price"), t("cost_price"), t("stock"), t("barcode"), ""].map((h, i) => (
+                  <TableHead key={i} className="text-xs font-bold uppercase tracking-widest text-stone-600 whitespace-nowrap">{h}</TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.map((it, idx) => (
+                <TableRow key={it.id} data-testid={`item-row-${it.id}`}>
+                  <TableCell className="text-stone-400 font-mono">{idx + 1}</TableCell>
+                  <TableCell className="font-gujarati font-semibold text-stone-900 align-middle leading-normal" data-testid={`item-name-gu-${it.id}`}>{it.name_gu || "—"}</TableCell>
+                  <TableCell className="font-heading text-stone-700" data-testid={`item-name-en-${it.id}`}>{it.name_en}</TableCell>
+                  <TableCell className="text-stone-700">{it.unit}</TableCell>
+                  <TableCell className="font-mono font-semibold text-stone-900 whitespace-nowrap">₹{it.selling_price}</TableCell>
+                  <TableCell className="font-mono text-stone-900 whitespace-nowrap">{isOwner ? `₹${it.cost_price}` : "—"}</TableCell>
+                  <TableCell className={`font-mono font-semibold whitespace-nowrap ${it.stock < 5 ? "text-red-600" : "text-stone-900"}`} data-testid={`item-stock-${it.id}`}>{it.stock} {it.unit}</TableCell>
+                  <TableCell className="font-mono text-sm text-stone-600">{it.barcode || "—"}</TableCell>
+                  <TableCell>
+                    <div className="flex gap-1 justify-end">
+                      <button onClick={() => setLabelId(it.id)} data-testid={`print-label-${it.id}`} className="h-9 w-9 rounded-lg bg-stone-100 grid place-items-center text-stone-700" title={t("print_labels")}><Printer className="w-4 h-4" /></button>
+                      <button onClick={() => openEdit(it)} data-testid={`edit-item-${it.id}`} className="h-9 w-9 rounded-lg bg-stone-100 grid place-items-center text-stone-700"><Edit3 className="w-4 h-4" /></button>
+                      {isOwner && <button onClick={() => setDelId(it.id)} data-testid={`del-item-${it.id}`} className="h-9 w-9 rounded-lg bg-red-50 grid place-items-center text-red-600"><Trash2 className="w-4 h-4" /></button>}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Card>
+      )}
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-md">
